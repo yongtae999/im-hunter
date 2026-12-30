@@ -23,6 +23,9 @@ class SoundEngine {
     this._ambienceNodes = [];
     this._ambienceDroneGain = null;
     this._ambienceInterval = null;
+    this._introNodes = [];
+    this._introGain = null;
+    this._introPlaying = false;
 
     this._bindSafariUnlock();
   }
@@ -247,6 +250,122 @@ class SoundEngine {
     if (!this.ctx || !this._ambienceDroneGain) return;
     const clamped = Math.max(0, Math.min(1, intensity));
     this._ambienceDroneGain.gain.setTargetAtTime(1.0 + clamped * 1.15, this.ctx.currentTime, 0.25);
+  }
+
+  // 3.2s cinematic opening sound intro: wind + low drone -> thermal scan pulse -> mechanical lock + mountain echo
+  playOpeningIntro() {
+    if (this._introPlaying) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this.bgmBus || !this.sfxBus) return;
+    this._introPlaying = true;
+    this._introNodes = [];
+    const now = ctx.currentTime;
+
+    const introBgmGain = ctx.createGain();
+    introBgmGain.gain.setValueAtTime(0.001, now);
+    introBgmGain.gain.linearRampToValueAtTime(1.0, now + 0.55);
+    introBgmGain.gain.setValueAtTime(1.0, now + 2.4);
+    introBgmGain.gain.exponentialRampToValueAtTime(0.001, now + 3.3);
+    introBgmGain.connect(this.bgmBus);
+
+    const introSfxGain = ctx.createGain();
+    introSfxGain.gain.setValueAtTime(1.0, now);
+    introSfxGain.gain.setValueAtTime(1.0, now + 2.6);
+    introSfxGain.gain.exponentialRampToValueAtTime(0.001, now + 3.35);
+    introSfxGain.connect(this.sfxBus);
+
+    this._introGain = { bgm: introBgmGain, sfx: introSfxGain };
+
+    // 1. Night mountain wind + low tension drone (0.0s ~ 3.2s)
+    const wind = ctx.createBufferSource();
+    wind.buffer = this._createNoiseBuffer(ctx, 3.2, 0.45);
+    const wFilter = ctx.createBiquadFilter();
+    wFilter.type = 'bandpass';
+    wFilter.frequency.setValueAtTime(240, now);
+    wFilter.frequency.linearRampToValueAtTime(420, now + 2.0);
+    wFilter.Q.setValueAtTime(1.5, now);
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0.32, now);
+    wind.connect(wFilter).connect(wg).connect(introBgmGain);
+    wind.start(now);
+    this._introNodes.push(wind);
+
+    [55, 82.4].forEach((freq, idx) => {
+      const drone = ctx.createOscillator();
+      const dg = ctx.createGain();
+      drone.type = idx === 0 ? 'sine' : 'triangle';
+      drone.frequency.setValueAtTime(freq, now);
+      dg.gain.setValueAtTime(idx === 0 ? 0.24 : 0.09, now);
+      drone.connect(dg).connect(introBgmGain);
+      drone.start(now);
+      drone.stop(now + 3.35);
+      this._introNodes.push(drone);
+    });
+
+    // 2. Thermal scan pulse sweep (1.0s ~ 1.75s)
+    const scan = ctx.createOscillator();
+    const sg = ctx.createGain();
+    scan.type = 'sine';
+    scan.frequency.setValueAtTime(340, now + 1.0);
+    scan.frequency.exponentialRampToValueAtTime(980, now + 1.65);
+    sg.gain.setValueAtTime(0.001, now + 1.0);
+    sg.gain.linearRampToValueAtTime(0.14, now + 1.2);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 1.75);
+    scan.connect(sg).connect(introSfxGain);
+    scan.start(now + 1.0);
+    scan.stop(now + 1.78);
+    this._introNodes.push(scan);
+
+    // 3. Crisp mechanical bolt lock + distant mountain echo (2.05s ~ 3.1s)
+    const mech = ctx.createOscillator();
+    const mg = ctx.createGain();
+    mech.type = 'sawtooth';
+    mech.frequency.setValueAtTime(620, now + 2.05);
+    mech.frequency.exponentialRampToValueAtTime(220, now + 2.16);
+    mg.gain.setValueAtTime(0.16, now + 2.05);
+    mg.gain.exponentialRampToValueAtTime(0.001, now + 2.18);
+    mech.connect(mg).connect(introSfxGain);
+    mech.start(now + 2.05);
+    mech.stop(now + 2.2);
+    this._introNodes.push(mech);
+
+    const echo = ctx.createBufferSource();
+    echo.buffer = this._createNoiseBuffer(ctx, 0.9, 1.5);
+    const elp = ctx.createBiquadFilter();
+    elp.type = 'lowpass';
+    elp.frequency.setValueAtTime(420, now + 2.22);
+    const eg = ctx.createGain();
+    eg.gain.setValueAtTime(0.15, now + 2.22);
+    eg.gain.exponentialRampToValueAtTime(0.001, now + 3.15);
+    echo.connect(elp).connect(eg).connect(introSfxGain);
+    echo.start(now + 2.22);
+    this._introNodes.push(echo);
+
+    setTimeout(() => {
+      this._introPlaying = false;
+    }, 3400);
+  }
+
+  fadeOutIntro(fadeSec = 0.22) {
+    if (!this.ctx || !this._introGain) {
+      this._introPlaying = false;
+      return;
+    }
+    const now = this.ctx.currentTime;
+    try {
+      this._introGain.bgm.gain.cancelScheduledValues(now);
+      this._introGain.bgm.gain.setValueAtTime(Math.max(0.001, this._introGain.bgm.gain.value), now);
+      this._introGain.bgm.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+      this._introGain.sfx.gain.cancelScheduledValues(now);
+      this._introGain.sfx.gain.setValueAtTime(Math.max(0.001, this._introGain.sfx.gain.value), now);
+      this._introGain.sfx.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+    } catch {}
+    const nodes = this._introNodes;
+    this._introNodes = [];
+    this._introPlaying = false;
+    setTimeout(() => {
+      nodes.forEach((n) => { try { n.stop(); } catch {} });
+    }, Math.ceil(fadeSec * 1000) + 40);
   }
 
   stopAmbience() {

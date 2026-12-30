@@ -2,7 +2,7 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "currencyUnit": "원"
   },
   "energy": {
@@ -619,6 +619,17 @@
       "effectLabel": "반동 -30% (1회 출동)",
       "description": "충격 흡수 패드로 고중량 슬러그·연사 시 반동 튐을 크게 줄여줍니다.",
       "gameplay": { "recoilMult": 0.7 }
+    },
+    {
+      "id": "thermal_battery",
+      "name": "고성능 배터리",
+      "icon": "🔋",
+      "price": 45000,
+      "pro": "야간 열화상 탐지거리 +120m 확장",
+      "con": "출동 1회당 1개 소모 · 열화상 보유 시 효과",
+      "effectLabel": "열화상 사거리 +120m (1회 출동)",
+      "description": "고출력 전술 배터리로 야간 열화상 센서 출력과 탐지 거리를 일시적으로 증폭합니다.",
+      "gameplay": { "thermalRangeBonus": 120 }
     }
   ],
   "birdMode": {

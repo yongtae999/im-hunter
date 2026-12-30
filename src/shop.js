@@ -1,5 +1,6 @@
 import { formatWon } from './state.js';
 import { sound } from './audio.js';
+import { getItemIllustrationSvg } from './art.js';
 
 export class ShopController {
   constructor(balance, state, callbacks) {
@@ -148,6 +149,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${selected.price === 0 ? '기본 지급' : formatWon(selected.price)}</span>
       </div>
+      ${getItemIllustrationSvg('weapons', selected.id)}
       ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: 현재 장착 총기 <strong>${equipped.name}</strong> (흰색 세로선)</div>
       <div class="stat-bars">
@@ -178,10 +180,13 @@ export class ShopController {
       card.type = 'button';
       card.className = `shop-item-card ${w.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <div>
-          <div class="shop-item-name">${w.name} <span class="card-sub">(${w.fullName})</span></div>
-          <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability} · ${w.magSize}발</div>
-          <div class="shop-item-tradeoff">${w.pro || ''}</div>
+        <div class="shop-item-left">
+          ${getItemIllustrationSvg('weapons', w.id, true)}
+          <div>
+            <div class="shop-item-name">${w.name} <span class="card-sub">(${w.fullName})</span></div>
+            <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability} · ${w.magSize}발</div>
+            <div class="shop-item-tradeoff">${w.pro || ''}</div>
+          </div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${w.price === 0 ? '기본' : formatWon(w.price)}</span>
@@ -227,6 +232,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${selected.price === 0 ? '기본 지급' : formatWon(selected.price)}</span>
       </div>
+      ${getItemIllustrationSvg('air', selected.id)}
       ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: 현재 장착 공기총 <strong>${equipped.name}</strong> (주간 조류모드 적용)</div>
       <div class="stat-bars">
@@ -257,10 +263,13 @@ export class ShopController {
       card.type = 'button';
       card.className = `shop-item-card ${w.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <div>
-          <div class="shop-item-name">${w.name} <span class="card-sub">(${w.magSize}발 · 무료납탄 ${w.startingPellets}발)</span></div>
-          <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability}</div>
-          <div class="shop-item-tradeoff">${w.pro || ''}</div>
+        <div class="shop-item-left">
+          ${getItemIllustrationSvg('air', w.id, true)}
+          <div>
+            <div class="shop-item-name">${w.name} <span class="card-sub">(${w.magSize}발 · 무료납탄 ${w.startingPellets}발)</span></div>
+            <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability}</div>
+            <div class="shop-item-tradeoff">${w.pro || ''}</div>
+          </div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${w.price === 0 ? '기본' : formatWon(w.price)}</span>
@@ -295,6 +304,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${getItemIllustrationSvg('ammo', selected.id)}
       ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: 현재 장착 실탄 <strong>${equipped.name}</strong> · 보유 수량 <strong class="mono">${stock}발</strong></div>
       <div class="stat-bars">
@@ -342,10 +352,13 @@ export class ShopController {
       card.type = 'button';
       card.className = `shop-item-card ${a.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <div>
-          <div class="shop-item-name">${a.name} <span class="card-sub">(100발)</span></div>
-          <div class="shop-item-meta mono">사거리 ${a.stats.effectiveRangeMeters}m · 저지력 ${a.stats.stoppingPower} · 탄속 ${a.stats.muzzleVelocity}</div>
-          <div class="shop-item-tradeoff">${a.pro || ''}</div>
+        <div class="shop-item-left">
+          ${getItemIllustrationSvg('ammo', a.id, true)}
+          <div>
+            <div class="shop-item-name">${a.name} <span class="card-sub">(100발)</span></div>
+            <div class="shop-item-meta mono">사거리 ${a.stats.effectiveRangeMeters}m · 저지력 ${a.stats.stoppingPower} · 탄속 ${a.stats.muzzleVelocity}</div>
+            <div class="shop-item-tradeoff">${a.pro || ''}</div>
+          </div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(a.price)}</span>
@@ -424,6 +437,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${getItemIllustrationSvg('thermal', selected.id)}
       ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: <strong>${eqLabel}</strong> (흰색 세로선)</div>
       <div class="stat-bars">
@@ -464,10 +478,13 @@ export class ShopController {
       card.type = 'button';
       card.className = `shop-item-card ${t.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <div>
-          <div class="shop-item-name">${t.icon} ${t.tier}단계 · ${t.name}</div>
-          <div class="shop-item-meta">${t.effectLabel}</div>
-          <div class="shop-item-tradeoff">${t.pro || ''}</div>
+        <div class="shop-item-left">
+          ${getItemIllustrationSvg('thermal', t.id, true)}
+          <div>
+            <div class="shop-item-name">${t.icon} ${t.tier}단계 · ${t.name}</div>
+            <div class="shop-item-meta">${t.effectLabel}</div>
+            <div class="shop-item-tradeoff">${t.pro || ''}</div>
+          </div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(t.price)}</span>
@@ -521,6 +538,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${getItemIllustrationSvg('dog', selected.id)}
       ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: <strong>${eqLabel}</strong> (흰색 세로선)</div>
       <div class="stat-bars">
@@ -561,10 +579,13 @@ export class ShopController {
       card.type = 'button';
       card.className = `shop-item-card ${d.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <div>
-          <div class="shop-item-name">${d.icon} ${d.tier}단계 · ${d.name}</div>
-          <div class="shop-item-meta">${d.effectLabel}</div>
-          <div class="shop-item-tradeoff">${d.pro || ''}</div>
+        <div class="shop-item-left">
+          ${getItemIllustrationSvg('dog', d.id, true)}
+          <div>
+            <div class="shop-item-name">${d.icon} ${d.tier}단계 · ${d.name}</div>
+            <div class="shop-item-meta">${d.effectLabel}</div>
+            <div class="shop-item-tradeoff">${d.pro || ''}</div>
+          </div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(d.price)}</span>
@@ -597,6 +618,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${getItemIllustrationSvg('consumables', selected.id)}
       ${this._buildTradeoffHtml(selected)}
       <div class="quiz-mini-summary mt-12">효과: <strong>${selected.effectLabel}</strong> · 보유 <strong class="mono">${count}개</strong></div>
       <div class="btn-row mt-12">
@@ -631,10 +653,13 @@ export class ShopController {
       card.type = 'button';
       card.className = `shop-item-card ${c.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
-        <div>
-          <div class="shop-item-name">${c.icon} ${c.name}</div>
-          <div class="shop-item-meta">${c.effectLabel}</div>
-          <div class="shop-item-tradeoff">${c.pro || ''}</div>
+        <div class="shop-item-left">
+          ${getItemIllustrationSvg('consumables', c.id, true)}
+          <div>
+            <div class="shop-item-name">${c.icon} ${c.name}</div>
+            <div class="shop-item-meta">${c.effectLabel}</div>
+            <div class="shop-item-tradeoff">${c.pro || ''}</div>
+          </div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(c.price)}</span>

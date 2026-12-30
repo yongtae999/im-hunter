@@ -3,6 +3,7 @@ import { QuizController } from './quiz.js';
 import { ShopController } from './shop.js';
 import { HuntingGameEngine } from './gameEngine.js';
 import { sound } from './audio.js';
+import { getHunterAvatarSvg } from './art.js';
 
 class App {
   constructor() {
@@ -53,6 +54,7 @@ class App {
     });
 
     this._bindGlobalUI();
+    this._initOpeningScreen();
     this._initGuideAndTutorial();
     this.renderAll();
     this.navigate('profile');
@@ -63,6 +65,39 @@ class App {
         this._renderEnergyBar();
       }
     }, 1000);
+  }
+
+  _initOpeningScreen() {
+    const openingEl = document.getElementById('screen-opening');
+    const enterBtn = document.getElementById('btn-opening-enter');
+    const skipBtn = document.getElementById('btn-opening-skip');
+    const replayBtn = document.getElementById('btn-replay-opening');
+
+    const triggerIntroSound = () => {
+      if (!openingEl.classList.contains('hidden')) {
+        sound.playOpeningIntro();
+      }
+    };
+
+    openingEl.addEventListener('pointerdown', (e) => {
+      if (e.target === enterBtn || e.target === skipBtn) return;
+      triggerIntroSound();
+    });
+
+    const closeOpening = () => {
+      sound.fadeOutIntro(0.22);
+      sound.playClick();
+      openingEl.classList.add('hidden');
+    };
+
+    enterBtn.addEventListener('click', closeOpening);
+    skipBtn.addEventListener('click', closeOpening);
+
+    replayBtn?.addEventListener('click', () => {
+      document.getElementById('modal-settings').classList.add('hidden');
+      openingEl.classList.remove('hidden');
+      sound.playOpeningIntro();
+    });
   }
 
   _initGuideAndTutorial() {
@@ -500,6 +535,32 @@ class App {
   }
 
   _renderProfile() {
+    const rank = this.state.getHunterRank();
+    const weapon = this.state.getEquippedWeapon();
+    const airRifle = this.state.getEquippedAirRifle();
+    const thermal = this.state.getEquippedThermal();
+    const dog = this.state.getEquippedDog();
+
+    const showcaseEl = document.getElementById('profile-hunter-showcase');
+    if (showcaseEl) {
+      showcaseEl.innerHTML = `
+        ${getHunterAvatarSvg(rank.id)}
+        <div class="hunter-showcase-body">
+          <div class="hunter-showcase-top">
+            <strong>${this.state.data.playerName}</strong>
+            <span class="rank-pill ${rank.cls}">${rank.icon} ${rank.name}</span>
+          </div>
+          <div class="card-sub">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}%</div>
+          <div class="loadout-mini-badges">
+            <span class="loadout-mini-pill">🌙 ${weapon.name}</span>
+            <span class="loadout-mini-pill">☀️ ${airRifle ? airRifle.name : '기본 공기총'}</span>
+            <span class="loadout-mini-pill">${thermal ? `${thermal.icon} ${thermal.rangeMeters}m` : '🌙 기본 200m'}</span>
+            <span class="loadout-mini-pill">${dog ? `${dog.icon} ${dog.pingIntervalSec}초` : '📡 12초'}</span>
+          </div>
+        </div>
+      `;
+    }
+
     const grid = document.getElementById('character-grid');
     grid.innerHTML = '';
     this.balance.characters.forEach((ch) => {
@@ -854,9 +915,9 @@ class App {
     document.getElementById('records-demo-note').classList.toggle('hidden', !this.state.isDemoMode);
 
     document.getElementById('records-rank-hero').innerHTML = `
-      <span class="records-rank-icon">${rank.icon}</span>
+      ${getHunterAvatarSvg(rank.id)}
       <div>
-        <div class="records-rank-name">${rank.name}</div>
+        <div class="records-rank-name">${rank.icon} ${rank.name}</div>
         <div class="card-sub">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}% · 출동 ${c.sorties}회</div>
       </div>
     `;

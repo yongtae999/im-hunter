@@ -243,7 +243,8 @@ export class HuntingGameEngine {
       spawnIntervalMult: 1.0,
       fleeMult: 1.0,
       approachSpeedMult: 1.0,
-      chargeChanceMult: 1.0
+      chargeChanceMult: 1.0,
+      thermalRangeBonus: 0
     };
     usedConsumables.forEach((c) => {
       if (c.gameplay?.swayMult) buffs.swayMult *= c.gameplay.swayMult;
@@ -252,6 +253,7 @@ export class HuntingGameEngine {
       if (c.gameplay?.fleeMult) buffs.fleeMult *= c.gameplay.fleeMult;
       if (c.gameplay?.approachSpeedMult) buffs.approachSpeedMult *= c.gameplay.approachSpeedMult;
       if (c.gameplay?.chargeChanceMult) buffs.chargeChanceMult *= c.gameplay.chargeChanceMult;
+      if (c.gameplay?.thermalRangeBonus) buffs.thermalRangeBonus += c.gameplay.thermalRangeBonus;
     });
 
     const totalStock = isPractice
@@ -830,7 +832,7 @@ export class HuntingGameEngine {
     if (s.isPractice) return 350;
     if (s.isBird) return 300;
     return s.thermalOn && s.thermalGear
-      ? s.thermalGear.rangeMeters
+      ? s.thermalGear.rangeMeters + (s.buffs?.thermalRangeBonus || 0)
       : this.balance.visionAndDetection.baseNightVisionMeters;
   }
 

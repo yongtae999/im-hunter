@@ -1,0 +1,237 @@
+// Bespoke inline SVG illustrations for all Shop items & 4-tier Hunter Rank portraits
+
+export function getItemIllustrationSvg(category, id, compact = false) {
+  const cls = compact ? 'item-svg-thumb' : 'item-svg-hero';
+  const wrap = (inner, accent = '#35d07f') => `
+    <svg class="${cls}" viewBox="0 0 180 68" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg-${id}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${accent}" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#0a1115" stop-opacity="0.05"/>
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="178" height="66" rx="10" fill="url(#bg-${id})" stroke="${accent}" stroke-opacity="0.28"/>
+      ${inner}
+    </svg>
+  `;
+
+  // Night Shotguns (5)
+  if (id === 'remington') {
+    return wrap(`
+      <path d="M18 46 L46 38 L52 44 L22 52 Z" fill="#8b5a34"/>
+      <rect x="46" y="34" width="38" height="10" rx="2" fill="#4f5d68"/>
+      <rect x="84" y="34" width="76" height="4.5" rx="1.5" fill="#738491"/>
+      <rect x="84" y="40" width="54" height="3.5" rx="1" fill="#5b6a75"/>
+      <rect x="92" y="39" width="24" height="6" rx="2" fill="#9a643b"/>
+    `, '#9aa8b4');
+  }
+  if (id === 'benelli') {
+    return wrap(`
+      <path d="M16 46 L48 37 L54 44 L20 53 Z" fill="#2c353d"/>
+      <rect x="48" y="33" width="40" height="11" rx="2" fill="#3a4650"/>
+      <rect x="88" y="33" width="74" height="4.5" rx="1.5" fill="#687a89"/>
+      <rect x="88" y="39.5" width="60" height="3.5" rx="1" fill="#4e5c68"/>
+      <circle cx="80" cy="31" r="2.2" fill="#35d07f"/>
+      <rect x="156" y="30" width="3" height="4" fill="#35d07f"/>
+    `, '#3b9eff');
+  }
+  if (id === 'browning') {
+    return wrap(`
+      <path d="M14 47 L46 38 L52 44 L18 53 Z" fill="#7d4a26"/>
+      <rect x="46" y="34" width="42" height="10" rx="2" fill="#b89858"/>
+      <rect x="88" y="34" width="78" height="4" rx="1" fill="#7c8e9c"/>
+      <line x1="88" y1="32.5" x2="164" y2="32.5" stroke="#c8d6e0" stroke-width="1.4" stroke-dasharray="6 3"/>
+      <rect x="92" y="39.5" width="34" height="5.5" rx="2" fill="#7d4a26"/>
+    `, '#d4af5f');
+  }
+  if (id === 'winchester') {
+    return wrap(`
+      <path d="M14 46 L44 37 L50 44 L18 52 Z" fill="#2a3238"/>
+      <rect x="44" y="33" width="40" height="11" rx="2" fill="#475663"/>
+      <rect x="84" y="33" width="80" height="4.5" rx="1" fill="#7c8e9e"/>
+      <rect x="84" y="39.5" width="76" height="4" rx="1.5" fill="#596b7a"/>
+      <rect x="90" y="38.5" width="36" height="6" rx="2" fill="#35d07f" fill-opacity="0.5"/>
+    `, '#35d07f');
+  }
+  if (id === 'beretta') {
+    return wrap(`
+      <path d="M14 46 L46 37 L52 44 L18 53 Z" fill="#26313a"/>
+      <rect x="14" y="45" width="6" height="8" rx="1" fill="#35d07f"/>
+      <rect x="46" y="32" width="44" height="12" rx="3" fill="#6d8294"/>
+      <rect x="52" y="35" width="26" height="5" rx="1.5" fill="#d4af5f"/>
+      <rect x="90" y="33" width="76" height="4.5" rx="1.5" fill="#9fb2c2"/>
+      <rect x="90" y="39.5" width="58" height="3.5" rx="1" fill="#657888"/>
+    `, '#f6b73c');
+  }
+
+  // Daytime Air Rifles (3)
+  if (id === 'air_rifle_default') {
+    return wrap(`
+      <path d="M22 46 L52 38 L58 44 L26 52 Z" fill="#9c6b3f"/>
+      <rect x="52" y="35" width="36" height="8" rx="2" fill="#5f6f7d"/>
+      <rect x="88" y="36" width="68" height="3.5" rx="1" fill="#899aa8"/>
+    `, '#7dd3fc');
+  }
+  if (id === 'air_pcp_rapid') {
+    return wrap(`
+      <path d="M18 46 L48 38 L54 44 L22 52 Z" fill="#2c3a44"/>
+      <rect x="48" y="34" width="38" height="10" rx="2" fill="#465c6b"/>
+      <circle cx="72" cy="31" r="5" fill="#35d07f" stroke="#0c151c" stroke-width="1.5"/>
+      <rect x="86" y="34" width="72" height="3.5" rx="1" fill="#92a8b8"/>
+      <rect x="86" y="39.5" width="58" height="5.5" rx="2.5" fill="#3b9eff"/>
+    `, '#3b9eff');
+  }
+  if (id === 'air_magnum_sniper') {
+    return wrap(`
+      <path d="M14 46 L48 37 L54 44 L18 53 Z" fill="#303840"/>
+      <rect x="48" y="34" width="42" height="10" rx="2" fill="#4d5b66"/>
+      <rect x="56" y="22" width="44" height="6.5" rx="2" fill="#212a32" stroke="#f6b73c" stroke-width="1.2"/>
+      <rect x="90" y="35" width="74" height="4.5" rx="1.5" fill="#9bb0c0"/>
+      <line x1="130" y1="40" x2="122" y2="56" stroke="#7d8f9e" stroke-width="2.2"/>
+      <line x1="134" y1="40" x2="142" y2="56" stroke="#7d8f9e" stroke-width="2.2"/>
+    `, '#f6b73c');
+  }
+
+  // Ammunition (6)
+  if (category === 'ammo') {
+    const ammoPalette = {
+      poongsan: { hull: '#c94141', accent: '#f08a8a', tip: '#e0b85c', badge: 'STD' },
+      spread_birdshot: { hull: '#d99b26', accent: '#ffe082', tip: '#f6d57a', badge: 'WIDE' },
+      low_recoil_buck: { hull: '#269488', accent: '#79f2d8', tip: '#d4b46a', badge: 'LOW-R' },
+      remington_ammo: { hull: '#2e7d4a', accent: '#79f2b2', tip: '#e2bd62', badge: 'BAL' },
+      heavy_slug: { hull: '#343d46', accent: '#cbd5e1', tip: '#e2e8f0', badge: 'SLUG' },
+      federal: { hull: '#8b2635', accent: '#f6b73c', tip: '#ffd966', badge: 'PREM' }
+    };
+    const p = ammoPalette[id] || ammoPalette.poongsan;
+    const shells = [52, 82, 112].map((x) => `
+      <rect x="${x}" y="20" width="16" height="24" rx="2" fill="${p.hull}"/>
+      <rect x="${x}" y="42" width="16" height="10" rx="1" fill="${p.tip}"/>
+      <rect x="${x - 1}" y="50" width="18" height="3" rx="1" fill="#b8923a"/>
+    `).join('');
+    return wrap(`
+      ${shells}
+      <text x="150" y="39" text-anchor="middle" fill="${p.accent}" font-size="10" font-weight="800" font-family="JetBrains Mono, monospace">${p.badge}</text>
+    `, p.accent);
+  }
+
+  // Thermal Cameras (4)
+  if (id === 'thermal_t1') {
+    return wrap(`
+      <rect x="48" y="22" width="76" height="24" rx="12" fill="#2d3b46" stroke="#647888"/>
+      <circle cx="122" cy="34" r="10" fill="#131e28" stroke="#ff9800" stroke-width="2.5"/>
+      <circle cx="122" cy="34" r="5" fill="#ff6a00" fill-opacity="0.7"/>
+    `, '#ff9800');
+  }
+  if (id === 'thermal_t2_wide') {
+    return wrap(`
+      <rect x="42" y="20" width="82" height="28" rx="7" fill="#293944" stroke="#3b9eff"/>
+      <circle cx="124" cy="34" r="13" fill="#101a24" stroke="#3b9eff" stroke-width="2.5"/>
+      <path d="M138 22 L156 14 M138 46 L156 54" stroke="#79f2b2" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="124" cy="34" r="6" fill="#ff8c24"/>
+    `, '#3b9eff');
+  }
+  if (id === 'thermal_t2') {
+    return wrap(`
+      <rect x="36" y="23" width="94" height="22" rx="6" fill="#2c3a46" stroke="#ff8c24"/>
+      <rect x="70" y="14" width="16" height="9" rx="2" fill="#4f606e"/>
+      <circle cx="132" cy="34" r="11" fill="#101824" stroke="#ff6a00" stroke-width="2.5"/>
+      <circle cx="132" cy="34" r="5" fill="#ffb74d"/>
+    `, '#ff8c24');
+  }
+  if (id === 'thermal_t3') {
+    return wrap(`
+      <rect x="34" y="18" width="98" height="32" rx="6" fill="#24303a" stroke="#f6b73c" stroke-width="1.6"/>
+      <rect x="44" y="11" width="38" height="7" rx="2" fill="#3b4d5c"/>
+      <circle cx="134" cy="34" r="14" fill="#0d1520" stroke="#f6b73c" stroke-width="2.5"/>
+      <circle cx="134" cy="34" r="7" fill="#ff5722"/>
+      <circle cx="52" cy="34" r="3" fill="#35d07f"/>
+    `, '#f6b73c');
+  }
+
+  // Hunting Dogs (4)
+  if (category === 'dog') {
+    const dogColors = {
+      dog_t1: { body: '#9a7652', collar: '#93a9bd', glow: '#93a9bd' },
+      dog_t2: { body: '#825d3b', collar: '#3b9eff', glow: '#3b9eff' },
+      dog_t2_guard: { body: '#5a4a3f', collar: '#f6b73c', glow: '#f6b73c' },
+      dog_t3: { body: '#667582', collar: '#35d07f', glow: '#35d07f' }
+    };
+    const dc = dogColors[id] || dogColors.dog_t1;
+    return wrap(`
+      <ellipse cx="86" cy="38" rx="24" ry="12" fill="${dc.body}"/>
+      <circle cx="114" cy="24" r="9.5" fill="${dc.body}"/>
+      <polygon points="108,16 112,7 117,15" fill="${dc.body}"/>
+      <rect x="102" y="29" width="12" height="4.5" rx="2" fill="${dc.collar}"/>
+      <path d="M62 36 Q50 28 54 18" stroke="${dc.body}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <line x1="70" y1="47" x2="66" y2="60" stroke="${dc.body}" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="80" y1="48" x2="82" y2="60" stroke="${dc.body}" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="98" y1="47" x2="96" y2="60" stroke="${dc.body}" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="106" y1="46" x2="112" y2="60" stroke="${dc.body}" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="136" cy="22" r="10" fill="none" stroke="${dc.glow}" stroke-opacity="0.6" stroke-width="1.5" stroke-dasharray="3 3"/>
+    `, dc.glow);
+  }
+
+  // Consumables (4)
+  if (id === 'breath_stabilizer') {
+    return wrap(`
+      <rect x="68" y="20" width="44" height="28" rx="14" fill="#1e3a4c" stroke="#3b9eff" stroke-width="2"/>
+      <rect x="90" y="20" width="22" height="28" rx="11" fill="#35d07f" fill-opacity="0.75"/>
+      <line x1="80" y1="34" x2="100" y2="34" stroke="#ffffff" stroke-width="2.2"/>
+      <line x1="90" y1="26" x2="90" y2="42" stroke="#ffffff" stroke-width="2.2"/>
+    `, '#35d07f');
+  }
+  if (id === 'lure_whistle') {
+    return wrap(`
+      <path d="M46 38 L94 28 L94 44 L46 42 Z" fill="#d4af5f"/>
+      <circle cx="102" cy="36" r="10" fill="#b58d3c" stroke="#ffe082" stroke-width="1.8"/>
+      <path d="M122 26 Q130 36 122 46 M132 20 Q144 36 132 52" stroke="#f6b73c" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    `, '#f6b73c');
+  }
+  if (id === 'recoil_pad') {
+    return wrap(`
+      <rect x="64" y="16" width="52" height="36" rx="8" fill="#2a3540" stroke="#79f2b2" stroke-width="2"/>
+      <line x1="74" y1="24" x2="106" y2="24" stroke="#647888" stroke-width="3" stroke-linecap="round"/>
+      <line x1="74" y1="34" x2="106" y2="34" stroke="#35d07f" stroke-width="3" stroke-linecap="round"/>
+      <line x1="74" y1="44" x2="106" y2="44" stroke="#647888" stroke-width="3" stroke-linecap="round"/>
+    `, '#79f2b2');
+  }
+  // thermal_battery
+  return wrap(`
+    <rect x="62" y="20" width="56" height="28" rx="6" fill="#22313c" stroke="#ff9800" stroke-width="2"/>
+    <rect x="118" y="28" width="6" height="12" rx="2" fill="#ff9800"/>
+    <polygon points="88,24 78,36 89,36 86,44 98,32 88,32" fill="#ffe082"/>
+  `, '#ff9800');
+}
+
+// 4-Tier Hunter Rank Character Portrait SVG
+export function getHunterAvatarSvg(rankId = 'rookie') {
+  const themes = {
+    rookie: { ring: '#c49266', bg1: '#2b2019', bg2: '#14110f', coat: '#54463b', hat: '#6d5846', accent: '#d8a97e', gear: '' },
+    standard: { ring: '#3b9eff', bg1: '#15273a', bg2: '#0d1520', coat: '#2c4257', hat: '#d97724', accent: '#7bc0ff', gear: '<rect x="26" y="42" width="12" height="5" rx="2" fill="#f97316"/>' },
+    expert: { ring: '#35d07f', bg1: '#112e26', bg2: '#0a1715', coat: '#203d34', hat: '#2c4f43', accent: '#79f2b2', gear: '<rect x="22" y="22" width="20" height="5" rx="2" fill="#35d07f"/><circle cx="27" cy="24.5" r="2" fill="#081a14"/><circle cx="37" cy="24.5" r="2" fill="#081a14"/>' },
+    legend: { ring: '#f6b73c', bg1: '#302411', bg2: '#14100a', coat: '#2c2924', hat: '#3d3320', accent: '#ffe28a', gear: '<path d="M20 24 L44 24 L41 30 L23 30 Z" fill="#f6b73c"/><circle cx="27" cy="27" r="2" fill="#ff5722"/><circle cx="37" cy="27" r="2" fill="#ff5722"/>' }
+  };
+  const t = themes[rankId] || themes.rookie;
+  return `
+    <svg class="hunter-portrait-svg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="hbg-${rankId}" cx="50%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="${t.bg1}"/>
+          <stop offset="100%" stop-color="${t.bg2}"/>
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="30" fill="url(#hbg-${rankId})" stroke="${t.ring}" stroke-width="2.2"/>
+      <!-- Shoulders / Tactical Jacket -->
+      <path d="M12 58 Q16 42 32 42 Q48 42 52 58 Z" fill="${t.coat}"/>
+      <!-- Head -->
+      <circle cx="32" cy="29" r="10" fill="#d9b89c"/>
+      <!-- Hat / Hood -->
+      <path d="M20 25 Q22 14 32 14 Q42 14 44 25 Z" fill="${t.hat}"/>
+      <rect x="17" y="23" width="30" height="3.5" rx="1.5" fill="${t.hat}"/>
+      <!-- Tactical Optics / Vest Accent -->
+      ${t.gear}
+      <!-- Subtle Rifle Strap -->
+      <line x1="22" y1="44" x2="40" y2="58" stroke="${t.accent}" stroke-width="2.2" stroke-opacity="0.75"/>
+    </svg>
+  `;
+}

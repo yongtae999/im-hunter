@@ -293,31 +293,56 @@ class SoundEngine {
 
     this._introGain = { bgm: introBgmGain, sfx: introSfxGain };
 
-    // Layer 1: Mountain wind pad + deep sub-bass drone (0.0s ~ 3.8s)
+    // Layer 1: Mountain wind pad + deep sub-bass & mid-range harmonic bed (0.0s ~ 3.9s)
     const wind = ctx.createBufferSource();
-    wind.buffer = this._createNoiseBuffer(ctx, 3.8, 0.35);
+    wind.buffer = this._createNoiseBuffer(ctx, 3.9, 0.35);
     const wFilter = ctx.createBiquadFilter();
     wFilter.type = 'bandpass';
     wFilter.frequency.setValueAtTime(220, now);
-    wFilter.frequency.linearRampToValueAtTime(480, now + 2.2);
-    wFilter.frequency.linearRampToValueAtTime(280, now + 3.7);
+    wFilter.frequency.linearRampToValueAtTime(520, now + 2.2);
+    wFilter.frequency.linearRampToValueAtTime(300, now + 3.8);
     wFilter.Q.setValueAtTime(1.4, now);
     const wg = ctx.createGain();
-    wg.gain.setValueAtTime(0.36, now);
+    wg.gain.setValueAtTime(0.38, now);
     wind.connect(wFilter).connect(wg).connect(introBgmGain);
     wind.start(now);
     this._introNodes.push(wind);
 
-    [48, 72, 96].forEach((freq, idx) => {
+    // Sub-bass + warm mid-range harmonics (audible & rich on mobile speakers)
+    [
+      { freq: 48, type: 'sine', vol: 0.28 },
+      { freq: 72, type: 'triangle', vol: 0.12 },
+      { freq: 146.83, type: 'triangle', vol: 0.09 },
+      { freq: 220.0, type: 'sine', vol: 0.065 },
+      { freq: 293.66, type: 'sine', vol: 0.04 }
+    ].forEach((h) => {
       const drone = ctx.createOscillator();
       const dg = ctx.createGain();
-      drone.type = idx === 0 ? 'sine' : 'triangle';
-      drone.frequency.setValueAtTime(freq, now);
-      dg.gain.setValueAtTime(idx === 0 ? 0.28 : idx === 1 ? 0.11 : 0.045, now);
+      drone.type = h.type;
+      drone.frequency.setValueAtTime(h.freq, now);
+      dg.gain.setValueAtTime(0.001, now);
+      dg.gain.linearRampToValueAtTime(h.vol, now + 0.7);
+      dg.gain.setValueAtTime(h.vol, now + 3.0);
+      dg.gain.exponentialRampToValueAtTime(0.001, now + 3.9);
       drone.connect(dg).connect(introBgmGain);
       drone.start(now);
-      drone.stop(now + 3.85);
+      drone.stop(now + 3.95);
       this._introNodes.push(drone);
+    });
+
+    // Layer 1b: Short rhythmic tactical pulse percussion building tension (0.55s, 1.1s, 1.65s)
+    [0.55, 1.1, 1.65].forEach((tOff, idx) => {
+      const tom = ctx.createOscillator();
+      const tg = ctx.createGain();
+      tom.type = 'sine';
+      tom.frequency.setValueAtTime(115 + idx * 12, now + tOff);
+      tom.frequency.exponentialRampToValueAtTime(42, now + tOff + 0.14);
+      tg.gain.setValueAtTime(0.16 + idx * 0.04, now + tOff);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + tOff + 0.15);
+      tom.connect(tg).connect(introSfxGain);
+      tom.start(now + tOff);
+      tom.stop(now + tOff + 0.16);
+      this._introNodes.push(tom);
     });
 
     // Layer 2: Thermal scan sweep + telemetry ticks (0.95s ~ 1.85s)
@@ -339,7 +364,7 @@ class SoundEngine {
       const tg = ctx.createGain();
       tick.type = 'triangle';
       tick.frequency.setValueAtTime(1320, now + tOff);
-      tg.gain.setValueAtTime(0.06, now + tOff);
+      tg.gain.setValueAtTime(0.07, now + tOff);
       tg.gain.exponentialRampToValueAtTime(0.001, now + tOff + 0.05);
       tick.connect(tg).connect(introSfxGain);
       tick.start(now + tOff);
@@ -347,30 +372,41 @@ class SoundEngine {
       this._introNodes.push(tick);
     });
 
-    // Layer 3: Deep cinematic low impact + crisp bolt-rack + rolling mountain echo (2.10s ~ 3.75s)
+    // Layer 3: Safety-switch click + deep impact + 2-stage bolt-rack + 3-tap mountain echo (1.95s ~ 3.85s)
+    const safety = ctx.createOscillator();
+    const safG = ctx.createGain();
+    safety.type = 'square';
+    safety.frequency.setValueAtTime(1480, now + 1.95);
+    safety.frequency.exponentialRampToValueAtTime(760, now + 1.99);
+    safG.gain.setValueAtTime(0.12, now + 1.95);
+    safG.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+    safety.connect(safG).connect(introSfxGain);
+    safety.start(now + 1.95);
+    safety.stop(now + 2.01);
+    this._introNodes.push(safety);
+
     const impact = ctx.createOscillator();
     const ig = ctx.createGain();
     impact.type = 'sine';
-    impact.frequency.setValueAtTime(125, now + 2.1);
-    impact.frequency.exponentialRampToValueAtTime(32, now + 2.52);
-    ig.gain.setValueAtTime(0.38, now + 2.1);
-    ig.gain.exponentialRampToValueAtTime(0.001, now + 2.55);
+    impact.frequency.setValueAtTime(135, now + 2.1);
+    impact.frequency.exponentialRampToValueAtTime(32, now + 2.54);
+    ig.gain.setValueAtTime(0.42, now + 2.1);
+    ig.gain.exponentialRampToValueAtTime(0.001, now + 2.58);
     impact.connect(ig).connect(introSfxGain);
     impact.start(now + 2.1);
-    impact.stop(now + 2.58);
+    impact.stop(now + 2.6);
     this._introNodes.push(impact);
 
-    // Bolt-rack two-stage mechanical lock
     [
       { t: 2.18, f1: 540, f2: 260, dur: 0.09 },
-      { t: 2.34, f1: 680, f2: 1020, dur: 0.08 }
+      { t: 2.34, f1: 680, f2: 1040, dur: 0.08 }
     ].forEach((b) => {
       const mech = ctx.createOscillator();
       const mg = ctx.createGain();
       mech.type = 'sawtooth';
       mech.frequency.setValueAtTime(b.f1, now + b.t);
       mech.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.dur);
-      mg.gain.setValueAtTime(0.16, now + b.t);
+      mg.gain.setValueAtTime(0.17, now + b.t);
       mg.gain.exponentialRampToValueAtTime(0.001, now + b.t + b.dur + 0.02);
       mech.connect(mg).connect(introSfxGain);
       mech.start(now + b.t);
@@ -378,16 +414,15 @@ class SoundEngine {
       this._introNodes.push(mech);
     });
 
-    // Rolling mountain echo tail
-    [2.48, 2.88].forEach((delay, idx) => {
+    [2.46, 2.86, 3.24].forEach((delay, idx) => {
       const echo = ctx.createBufferSource();
-      echo.buffer = this._createNoiseBuffer(ctx, 0.9, 1.45);
+      echo.buffer = this._createNoiseBuffer(ctx, 0.85, 1.45);
       const elp = ctx.createBiquadFilter();
       elp.type = 'lowpass';
-      elp.frequency.setValueAtTime(idx === 0 ? 480 : 320, now + delay);
+      elp.frequency.setValueAtTime(idx === 0 ? 520 : idx === 1 ? 360 : 250, now + delay);
       const eg = ctx.createGain();
-      eg.gain.setValueAtTime(idx === 0 ? 0.16 : 0.08, now + delay);
-      eg.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.88);
+      eg.gain.setValueAtTime(idx === 0 ? 0.18 : idx === 1 ? 0.1 : 0.05, now + delay);
+      eg.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.82);
       echo.connect(elp).connect(eg).connect(introSfxGain);
       echo.start(now + delay);
       this._introNodes.push(echo);
@@ -395,7 +430,7 @@ class SoundEngine {
 
     setTimeout(() => {
       this._introPlaying = false;
-    }, 3950);
+    }, 4050);
   }
 
   // Terrain-textured player footsteps synced to walking head-bob (dirt / leaves / gravel)

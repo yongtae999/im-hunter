@@ -330,7 +330,7 @@ export class HuntingGameEngine {
       protectedCaptures: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
       protectedKillCount: 0,
       maxConcurrent: isPractice ? 3 : isBird ? birdCfg.density : map.density,
-      spawnTimer: isBird ? birdCfg.spawnIntervalSec : (this.balance.gameplay.spawnIntervalSec || 7.2),
+      spawnTimer: 1.8, // Quick first cue so sortie feels immediately active
       pendingCue: null,
       windDir: 1,
       timeWarningsFired: { 15: false, 10: false, 5: false },
@@ -1364,7 +1364,7 @@ export class HuntingGameEngine {
           const cueDist = s.isBird
             ? randRange(cueSpec.minSpawnDist, cueSpec.maxSpawnDist)
             : randRange(cueSpec.minSpawnDist, Math.min(260, cueSpec.maxSpawnDist));
-          const cueLead = randRange(2.2, 4.4);
+          const cueLead = randRange(1.8, 2.8);
           s.pendingCue = {
             speciesId: cueSpecies,
             yaw: cueYaw,

@@ -62,6 +62,7 @@ export class HuntingGameEngine {
 
     this.session = null;
     this.dragging = false;
+    this.dragPointerId = null;
     this.lastPointer = { x: 0, y: 0 };
     this.jogState = { up: false, down: false, left: false, right: false };
 
@@ -69,26 +70,52 @@ export class HuntingGameEngine {
   }
 
   _bindEvents() {
+    // Free 2D reticle drag aiming + edge camera panning (isolated pointerId so jog-shuttle never conflicts)
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (!this.running) return;
+      if (!this.running || !this.session) return;
+      if (this.dragPointerId !== null) return;
       this.dragging = true;
+      this.dragPointerId = e.pointerId;
       this.lastPointer = { x: e.clientX, y: e.clientY };
       this.canvas.setPointerCapture?.(e.pointerId);
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this.running || !this.dragging || !this.session) return;
+      if (!this.running || !this.dragging || !this.session || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
 
-      const sensitivity = this.session.zoomed ? 0.11 : 0.24;
+      const zoomScale = this.session.zoomed ? 0.5 : 1.0;
+      const maxOffX = (this.viewW || 390) * 0.34;
+      const maxOffY = (this.viewH || 844) * 0.24;
       const halfSpan = this.balance.gameplay.worldSpanDeg / 2;
-      this.session.aimYaw = clamp(this.session.aimYaw - dx * sensitivity, -halfSpan, halfSpan);
-      this.session.aimPitch = clamp(this.session.aimPitch - dy * sensitivity * 0.65, -22, 26);
+
+      const nextX = this.session.reticleOffsetX + dx * zoomScale;
+      const nextY = this.session.reticleOffsetY + dy * zoomScale;
+
+      // Overflow beyond reticle bounds smoothly pans camera yaw & pitch
+      if (nextX > maxOffX) {
+        this.session.aimYaw = clamp(this.session.aimYaw + (nextX - maxOffX) * 0.22 * zoomScale, -halfSpan, halfSpan);
+      } else if (nextX < -maxOffX) {
+        this.session.aimYaw = clamp(this.session.aimYaw + (nextX + maxOffX) * 0.22 * zoomScale, -halfSpan, halfSpan);
+      }
+
+      if (nextY > maxOffY) {
+        this.session.aimPitch = clamp(this.session.aimPitch - (nextY - maxOffY) * 0.14 * zoomScale, -22, 26);
+      } else if (nextY < -maxOffY) {
+        this.session.aimPitch = clamp(this.session.aimPitch - (nextY + maxOffY) * 0.14 * zoomScale, -22, 26);
+      }
+
+      this.session.reticleOffsetX = clamp(nextX, -maxOffX, maxOffX);
+      this.session.reticleOffsetY = clamp(nextY, -maxOffY, maxOffY);
     });
 
-    const stopDrag = () => { this.dragging = false; };
+    const stopDrag = (e) => {
+      if (this.dragPointerId !== null && e && e.pointerId !== this.dragPointerId) return;
+      this.dragging = false;
+      this.dragPointerId = null;
+    };
     this.canvas.addEventListener('pointerup', stopDrag);
     this.canvas.addEventListener('pointercancel', stopDrag);
 
@@ -98,15 +125,17 @@ export class HuntingGameEngine {
     this.els.btnScope.addEventListener('click', () => this.toggleScope());
     this.els.btnRetreat.addEventListener('click', () => this.finishSession('retreat'));
 
-    // Jog-shuttle touch & mouse hold bindings
+    // Jog-shuttle touch & mouse hold bindings (stopPropagation prevents canvas drag conflict)
     const bindJog = (el, dir) => {
       if (!el) return;
       const start = (e) => {
         e.preventDefault();
+        e.stopPropagation();
         this.jogState[dir] = true;
         el.classList.add('pressed');
       };
-      const end = () => {
+      const end = (e) => {
+        e?.stopPropagation?.();
         this.jogState[dir] = false;
         el.classList.remove('pressed');
       };
@@ -222,6 +251,8 @@ export class HuntingGameEngine {
       elapsed: 0,
       aimYaw: 0,
       aimPitch: 0,
+      reticleOffsetX: 0,
+      reticleOffsetY: 0,
       approachAccum: 0,
       recoilY: 0,
       recoilX: 0,
@@ -668,6 +699,7 @@ export class HuntingGameEngine {
           a.fleeing = true;
           a.fleeTimer = 4.5;
           spookedCount += 1;
+          sound.playBushRustle(a.distance);
         }
       }
     });
@@ -845,8 +877,8 @@ export class HuntingGameEngine {
     sound.playShot(s.weapon.id);
 
     const sway = this._getSwayOffset();
-    const retX = this.viewW / 2 + sway.x + s.recoilX;
-    const retY = this.viewH / 2 + sway.y - s.recoilY;
+    const retX = this.viewW / 2 + s.reticleOffsetX + sway.x + s.recoilX;
+    const retY = this.viewH / 2 + s.reticleOffsetY + sway.y - s.recoilY;
 
     const visionLimit = this._getCurrentVisionMeters();
     let bestTarget = null;
@@ -898,7 +930,7 @@ export class HuntingGameEngine {
         if (animal.hp <= 0) {
           if (animal.spec.isProtected && !s.isPractice) {
             // Misidentification capture of protected species!
-            sound.playChargeWarning();
+            sound.playProtectedAlert();
             sound.playDamageImpact();
             s.shakeMag = 16;
             s.protectedCaptures[animal.speciesId] = (s.protectedCaptures[animal.speciesId] || 0) + 1;
@@ -918,7 +950,7 @@ export class HuntingGameEngine {
             });
             this._pushToast(`비허가 개체 포획! 벌금 ${formatWon(fine)}`, 'miss');
           } else {
-            sound.playHit(true);
+            sound.playHit(true, animal.distance);
             const wasCharging = animal.charging;
             s.captures[animal.speciesId] = (s.captures[animal.speciesId] || 0) + 1;
             s.effects.push({
@@ -942,13 +974,14 @@ export class HuntingGameEngine {
             s.spawnTimer = Math.min(s.spawnTimer, 2.5);
           }
         } else {
-          sound.playHit(false);
+          sound.playHit(false, animal.distance);
           // Wounded boar at close-mid range may charge!
           if (!s.isPractice && animal.speciesId === 'boar' && animal.distance <= 145 && !animal.charging && Math.random() < 0.55) {
             this._triggerBoarCharge(animal);
           } else if (!animal.charging) {
             animal.fleeing = true;
             animal.fleeTimer = 5.0;
+            sound.playBushRustle(animal.distance);
           }
           s.effects.push({
             x: proj.screenX,
@@ -1149,11 +1182,28 @@ export class HuntingGameEngine {
       }
     }
 
+    // Continuous edge camera panning while reticle is held near viewport edges
+    const maxOffX = (this.viewW || 390) * 0.34;
+    const maxOffY = (this.viewH || 844) * 0.24;
+    const edgePanZoom = s.zoomed ? 0.5 : 1.0;
+    if (this.dragging) {
+      if (Math.abs(s.reticleOffsetX) > maxOffX * 0.78) {
+        const edgeRatio = (Math.abs(s.reticleOffsetX) - maxOffX * 0.78) / (maxOffX * 0.22);
+        const dirSign = Math.sign(s.reticleOffsetX);
+        s.aimYaw = clamp(s.aimYaw + dirSign * edgeRatio * 48 * edgePanZoom * dt, -halfSpan, halfSpan);
+      }
+      if (Math.abs(s.reticleOffsetY) > maxOffY * 0.78) {
+        const edgeRatio = (Math.abs(s.reticleOffsetY) - maxOffY * 0.78) / (maxOffY * 0.22);
+        const dirSign = Math.sign(s.reticleOffsetY);
+        s.aimPitch = clamp(s.aimPitch - dirSign * edgeRatio * 24 * edgePanZoom * dt, -22, 26);
+      }
+    }
+
     // Update animals & track closest for tension/heartbeat
     const visionLimit = this._getCurrentVisionMeters();
     const sway = this._getSwayOffset();
-    const retX = this.viewW / 2 + sway.x + s.recoilX;
-    const retY = this.viewH / 2 + sway.y - s.recoilY;
+    const retX = this.viewW / 2 + s.reticleOffsetX + sway.x + s.recoilX;
+    const retY = this.viewH / 2 + s.reticleOffsetY + sway.y - s.recoilY;
 
     let lockedTarget = null;
     let lockedDistPx = Infinity;
@@ -1757,12 +1807,12 @@ export class HuntingGameEngine {
     const thermalTier = thermalActive ? s.thermalGear.tier : 0;
 
     if (thermalActive && s.thermalGear.maskMode === 'monocular') {
-      // Tier 1: Normal night view outside + circular monocular thermal mask in center!
+      // Tier 1: Normal night view outside + circular monocular thermal mask tracking reticle!
       this._renderSceneLayer(ctx, false, 0);
 
       const lensR = Math.min(W, H) * 0.31;
-      const lx = W / 2;
-      const ly = H / 2;
+      const lx = W / 2 + s.reticleOffsetX;
+      const ly = H / 2 + s.reticleOffsetY;
       ctx.save();
       ctx.beginPath();
       ctx.arc(lx, ly, lensR, 0, Math.PI * 2);
@@ -1794,10 +1844,10 @@ export class HuntingGameEngine {
     // First-person weapon barrel silhouette & muzzle flash at bottom-center
     this._drawWeaponAndMuzzle(ctx, W, H);
 
-    // Reticle & Scope
+    // Reticle & Scope (follows 2D drag reticleOffset + sway + recoil)
     const sway = this._getSwayOffset();
-    const cx = W / 2 + sway.x + s.recoilX;
-    const cy = H / 2 + sway.y - s.recoilY;
+    const cx = W / 2 + s.reticleOffsetX + sway.x + s.recoilX;
+    const cy = H / 2 + s.reticleOffsetY + sway.y - s.recoilY;
     this._drawReticle(ctx, cx, cy, s.zoomed, thermalActive);
 
     // Floating combat text

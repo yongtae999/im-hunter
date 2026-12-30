@@ -237,12 +237,21 @@ export class HuntingGameEngine {
 
     // Consume active consumables for non-practice sorties
     const usedConsumables = isPractice ? [] : this.state.consumeActiveConsumablesForSortie();
-    const buffs = { swayMult: 1.0, recoilMult: 1.0, spawnIntervalMult: 1.0, fleeMult: 1.0 };
+    const buffs = {
+      swayMult: 1.0,
+      recoilMult: 1.0,
+      spawnIntervalMult: 1.0,
+      fleeMult: 1.0,
+      approachSpeedMult: 1.0,
+      chargeChanceMult: 1.0
+    };
     usedConsumables.forEach((c) => {
       if (c.gameplay?.swayMult) buffs.swayMult *= c.gameplay.swayMult;
       if (c.gameplay?.recoilMult) buffs.recoilMult *= c.gameplay.recoilMult;
       if (c.gameplay?.spawnIntervalMult) buffs.spawnIntervalMult *= c.gameplay.spawnIntervalMult;
       if (c.gameplay?.fleeMult) buffs.fleeMult *= c.gameplay.fleeMult;
+      if (c.gameplay?.approachSpeedMult) buffs.approachSpeedMult *= c.gameplay.approachSpeedMult;
+      if (c.gameplay?.chargeChanceMult) buffs.chargeChanceMult *= c.gameplay.chargeChanceMult;
     });
 
     const totalStock = isPractice
@@ -313,6 +322,9 @@ export class HuntingGameEngine {
       protectedKillCount: 0,
       maxConcurrent: isPractice ? 3 : isBird ? birdCfg.density : map.density,
       spawnTimer: isBird ? birdCfg.spawnIntervalSec : (this.balance.gameplay.spawnIntervalSec || 7.2),
+      pendingCue: null,
+      windDir: 1,
+      timeWarningsFired: { 15: false, 10: false, 5: false },
       animals: [],
       dustParticles: [],
       effects: [],
@@ -452,6 +464,7 @@ export class HuntingGameEngine {
     const mins = Math.floor(Math.max(0, s.timeLeft) / 60);
     const secs = Math.floor(Math.max(0, s.timeLeft) % 60);
     this.els.timer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    this.els.timer.classList.toggle('timer-urgent', s.timeLeft <= 15);
 
     const visionMeters = this._getCurrentVisionMeters();
     this.els.visionRange.textContent = s.isPractice
@@ -544,24 +557,26 @@ export class HuntingGameEngine {
     return Math.random() * (wDeer + wBoar) < wDeer ? 'water_deer' : 'boar';
   }
 
-  _spawnAnimal() {
+  _spawnAnimal(preset = null) {
     const s = this.session;
-    const speciesId = this._pickWeightedSpecies();
+    const speciesId = preset?.speciesId || this._pickWeightedSpecies();
     const spec = this.balance.animals[speciesId];
     const halfSpan = this.balance.gameplay.worldSpanDeg * 0.45;
 
-    let dist;
-    if (s.isPractice) {
-      dist = randRange(spec.practiceSpawnDist[0], spec.practiceSpawnDist[1]);
-    } else if (s.isBird) {
-      dist = randRange(spec.minSpawnDist, spec.maxSpawnDist);
-    } else {
-      const maxD = s.thermalGear
-        ? Math.min(s.thermalGear.rangeMeters * 0.88, 860)
-        : spec.maxSpawnDist;
-      dist = Math.random() < 0.64
-        ? randRange(spec.minSpawnDist, 195)
-        : randRange(205, Math.max(230, maxD));
+    let dist = preset?.distance;
+    if (typeof dist !== 'number') {
+      if (s.isPractice) {
+        dist = randRange(spec.practiceSpawnDist[0], spec.practiceSpawnDist[1]);
+      } else if (s.isBird) {
+        dist = randRange(spec.minSpawnDist, spec.maxSpawnDist);
+      } else {
+        const maxD = s.thermalGear
+          ? Math.min(s.thermalGear.rangeMeters * 0.88, 860)
+          : spec.maxSpawnDist;
+        dist = Math.random() < 0.64
+          ? randRange(spec.minSpawnDist, 195)
+          : randRange(205, Math.max(230, maxD));
+      }
     }
 
     const dir = Math.random() < 0.5 ? -1 : 1;
@@ -580,13 +595,13 @@ export class HuntingGameEngine {
       spec,
       hp: spec.hp,
       maxHp: spec.hp,
-      yaw: randRange(-halfSpan, halfSpan),
+      yaw: typeof preset?.yaw === 'number' ? preset.yaw : randRange(-halfSpan, halfSpan),
       pitch: basePitchVal,
       basePitch: basePitchVal,
       altitude: isBirdEntity ? 0 : (spec.airborne ? randRange(36, 74) : 0),
       distance: dist,
       dir,
-      velDist: randRange(-6.5, 6.5), // Diagonal depth approach/retreat velocity (m/s)
+      velDist: randRange(-6.5, 6.5) * (s.buffs?.approachSpeedMult || 1.0), // Diagonal depth approach/retreat velocity (m/s)
       depthFlipTimer: randRange(3.5, 7.5),
       pose: 'walk',
       idleTimer: randRange(4.0, 8.5),
@@ -721,9 +736,10 @@ export class HuntingGameEngine {
         return;
       }
 
-      // Boar close-range charge trigger in Main Game
+      // Boar close-range charge trigger in Main Game (boosted by Lure Whistle risk!)
       if (!s.isPractice && !s.isBird && a.speciesId === 'boar' && a.distance <= (a.spec.chargeTriggerMeters || 115)) {
-        if (Math.random() < (a.spec.chargeChance || 0.42)) {
+        const chargeProb = (a.spec.chargeChance || 0.42) * (s.buffs?.chargeChanceMult || 1.0);
+        if (Math.random() < chargeProb) {
           this._triggerBoarCharge(a);
           return;
         }
@@ -1167,6 +1183,19 @@ export class HuntingGameEngine {
       return;
     }
 
+    // Late-sortie remaining time warning ticks (15s, 10s, 5s) + dynamic night tension drone intensity
+    if (s.timeLeft <= 20) {
+      const climax = clamp((20 - s.timeLeft) / 20, 0, 1);
+      sound.setAmbienceIntensity(climax);
+      [15, 10, 5].forEach((mark) => {
+        if (s.timeLeft <= mark && !s.timeWarningsFired[mark]) {
+          s.timeWarningsFired[mark] = true;
+          sound.playTimeWarning(mark <= 5);
+          this._pushToast(`⏱️ 잔여 시간 ${mark}초!`, mark <= 5 ? 'miss' : 'warn');
+        }
+      });
+    }
+
     if (s.fireCooldown > 0) s.fireCooldown = Math.max(0, s.fireCooldown - dt);
     if (s.muzzleFlash > 0) s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 9);
     if (s.barrelKick > 0) s.barrelKick = Math.max(0, s.barrelKick - dt * 6);
@@ -1247,15 +1276,51 @@ export class HuntingGameEngine {
       }
     }
 
-    // Paced animal spawner (lower concurrent cap & ~1.8x slower spawn cadence)
+    // Paced animal spawner with 2~5s pre-spawn ambush cue (bush rustle, footsteps, wind shift, dog alert)
     if (s.animals.length < s.maxConcurrent) {
-      s.spawnTimer -= dt;
-      if (s.spawnTimer <= 0) {
-        this._spawnAnimal();
-        const baseInterval = (s.isBird
-          ? (this.balance.birdMode.spawnIntervalSec || 5.0)
-          : (this.balance.gameplay.spawnIntervalSec || 7.2)) * (s.buffs?.spawnIntervalMult || 1.0);
-        s.spawnTimer = randRange(baseInterval * 0.85, baseInterval * 1.15);
+      if (s.pendingCue) {
+        s.pendingCue.timer -= dt;
+        if (!s.pendingCue.midStepPlayed && s.pendingCue.timer <= 1.2) {
+          s.pendingCue.midStepPlayed = true;
+          sound.playFootstepRhythm(s.pendingCue.distance);
+        }
+        if (s.pendingCue.timer <= 0) {
+          this._spawnAnimal(s.pendingCue);
+          s.pendingCue = null;
+          const baseInterval = (s.isBird
+            ? (this.balance.birdMode.spawnIntervalSec || 5.0)
+            : (this.balance.gameplay.spawnIntervalSec || 7.2)) * (s.buffs?.spawnIntervalMult || 1.0);
+          s.spawnTimer = randRange(baseInterval * 0.85, baseInterval * 1.15);
+        }
+      } else {
+        s.spawnTimer -= dt;
+        if (s.spawnTimer <= 0) {
+          const cueSpecies = this._pickWeightedSpecies();
+          const cueSpec = this.balance.animals[cueSpecies];
+          const cueYaw = randRange(-halfSpan * 0.88, halfSpan * 0.88);
+          const cueDist = s.isBird
+            ? randRange(cueSpec.minSpawnDist, cueSpec.maxSpawnDist)
+            : randRange(cueSpec.minSpawnDist, Math.min(260, cueSpec.maxSpawnDist));
+          const cueLead = randRange(2.2, 4.4);
+          s.pendingCue = {
+            speciesId: cueSpecies,
+            yaw: cueYaw,
+            distance: cueDist,
+            timer: cueLead,
+            midStepPlayed: false
+          };
+          s.windDir = cueYaw >= s.aimYaw ? 1 : -1;
+          sound.playBushRustle(cueDist);
+
+          const relYaw = cueYaw - s.aimYaw;
+          const dirText = Math.abs(relYaw) < 14 ? '정면' : relYaw > 0 ? '우측' : '좌측';
+          if (s.dogGear) {
+            sound.playDogBark(false);
+            this._pushToast(`${s.dogGear.icon} ${s.dogGear.name} 경계! ${dirText} 수풀에서 기척이 감지됩니다...`, 'warn');
+          } else {
+            this._pushToast(`🍃 ${dirText} 수풀 스침·발자국 기척...`, '');
+          }
+        }
       }
     }
 
@@ -1845,7 +1910,7 @@ export class HuntingGameEngine {
       if (Math.abs(relYaw) > fov * 0.74) return;
       const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2);
       const ry = horizonY + 52;
-      const swayX = Math.sin(s.elapsed * 2.1 + rd.phase) * 8;
+      const swayX = Math.sin(s.elapsed * 2.1 + rd.phase) * 8 + (s.windDir || 1) * 4;
       ctx.strokeStyle = isThermalPass
         ? 'rgba(62, 54, 120, 0.7)'
         : s.isBird

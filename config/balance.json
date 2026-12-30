@@ -2,8 +2,14 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "currencyUnit": "원"
+  },
+  "energy": {
+    "maxEnergy": 5,
+    "rechargeMs": 600000,
+    "costPerSortie": 1,
+    "dailySortieLimit": 15
   },
   "economy": {
     "startingCash": 1000000,
@@ -597,11 +603,11 @@
       "name": "유인 호각",
       "icon": "📯",
       "price": 50000,
-      "pro": "출현 간격 -30% · 근접 도주 확률 -25%",
-      "con": "출동 1회당 1개 소모 · 근접 주의",
-      "effectLabel": "표적 유인 + 도주 억제 (1회 출동)",
-      "description": "야생동물 유인음으로 개체 조우 빈도를 높이고 접근 시 도주를 완화합니다.",
-      "gameplay": { "spawnIntervalMult": 0.7, "fleeMult": 0.75 }
+      "pro": "출현 간격 -35% · 표적 접근 가속",
+      "con": "출동 1회당 1개 소모 · 경계·돌진 위험 +45%",
+      "effectLabel": "표적 유인·접근 가속 / 돌진·경계 위험↑",
+      "description": "강력한 유인음으로 개체 접근을 빠르게 끌어당기지만 경계심과 돌진 위험도 함께 높아집니다.",
+      "gameplay": { "spawnIntervalMult": 0.65, "approachSpeedMult": 1.35, "chargeChanceMult": 1.45, "fleeMult": 1.15 }
     },
     {
       "id": "recoil_pad",
@@ -617,7 +623,7 @@
   ],
   "birdMode": {
     "name": "주간 조류 포획 (공기총)",
-    "durationSec": 75,
+    "durationSec": 90,
     "density": 4,
     "initialSpawnCount": 2,
     "spawnIntervalSec": 5.0,
@@ -835,7 +841,7 @@
       "region": "제1구역 · 고산 바위산",
       "difficulty": "보통",
       "density": 3,
-      "durationSec": 90,
+      "durationSec": 100,
       "theme": "alpine_rock",
       "skyTop": "#050a14",
       "skyBottom": "#162638",
@@ -852,7 +858,7 @@
       "region": "제2구역 · 기암·계곡",
       "difficulty": "보통+",
       "density": 3,
-      "durationSec": 95,
+      "durationSec": 105,
       "theme": "valley_crag",
       "skyTop": "#040c10",
       "skyBottom": "#12292d",
@@ -869,7 +875,7 @@
       "region": "제3구역 · 고원 능선",
       "difficulty": "어려움",
       "density": 4,
-      "durationSec": 100,
+      "durationSec": 110,
       "theme": "highland_ridge",
       "skyTop": "#070d1c",
       "skyBottom": "#1d2c44",
@@ -886,7 +892,7 @@
       "region": "제4구역 · 깊은 원시림",
       "difficulty": "어려움+",
       "density": 4,
-      "durationSec": 105,
+      "durationSec": 115,
       "theme": "deep_forest",
       "skyTop": "#030b0d",
       "skyBottom": "#0d2526",
@@ -903,7 +909,7 @@
       "region": "제5구역 · 오름·화산산지",
       "difficulty": "최상",
       "density": 4,
-      "durationSec": 110,
+      "durationSec": 120,
       "theme": "volcanic_oreum",
       "skyTop": "#070914",
       "skyBottom": "#1a1f32",

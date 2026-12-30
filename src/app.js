@@ -56,6 +56,13 @@ class App {
     this._initGuideAndTutorial();
     this.renderAll();
     this.navigate('profile');
+
+    // Live 1-second energy recharge countdown ticker
+    setInterval(() => {
+      if (this.currentScreen === 'lobby') {
+        this._renderEnergyBar();
+      }
+    }, 1000);
   }
 
   _initGuideAndTutorial() {
@@ -247,6 +254,13 @@ class App {
       this.state.saveSettings();
     });
 
+    document.getElementById('btn-refill-energy').addEventListener('click', () => {
+      sound.playHit(true);
+      this.state.refillEnergyForTesting();
+      this._renderEnergyBar();
+      this._showAlert('에너지 충전 완료', '출동 에너지가 5/5로 즉시 충전되고 일일 출동 횟수가 초기화되었습니다.');
+    });
+
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         sound.playClick();
@@ -347,6 +361,11 @@ class App {
     // Deploy buttons
     document.getElementById('btn-deploy-bird').addEventListener('click', () => {
       sound.playClick();
+      const energyRes = this.state.consumeSortieEnergy();
+      if (!energyRes.ok) {
+        this._showEnergyBlockAlert(energyRes.reason);
+        return;
+      }
       this.navigate('game');
       this.engine.startSession({ mode: 'bird' });
     });
@@ -378,6 +397,12 @@ class App {
           },
           '취소'
         );
+        return;
+      }
+
+      const energyRes = this.state.consumeSortieEnergy();
+      if (!energyRes.ok) {
+        this._showEnergyBlockAlert(energyRes.reason);
         return;
       }
 
@@ -514,7 +539,55 @@ class App {
       : `최고 점수: ${this.state.data.bestQuizScore}점 / 100점 (${this.state.data.licensePassed ? '본게임 해금됨' : '재응시 필요'})`;
   }
 
+  _showEnergyBlockAlert(reason) {
+    if (reason === 'daily_limit') {
+      this._showAlert(
+        '일일 출동 한도 도달',
+        '오늘 출동 가능 횟수(15회)를 모두 사용했습니다. 연습모드나 시연 프리셋을 이용하거나 설정(⚙️)에서 테스트 충전을 사용할 수 있습니다.'
+      );
+    } else {
+      const st = this.state.getEnergyStatus();
+      const mins = Math.floor(st.msToNext / 60000);
+      const secs = Math.floor((st.msToNext % 60000) / 1000);
+      this._showAlert(
+        '출동 에너지 부족',
+        `에너지가 부족합니다. 다음 1칸 충전까지 ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} 남았습니다. (설정 ⚙️에서 테스트용 즉시 충전 가능)`
+      );
+    }
+  }
+
+  _renderEnergyBar() {
+    const st = this.state.getEnergyStatus();
+    const pipsEl = document.getElementById('energy-pips');
+    const countEl = document.getElementById('energy-count-text');
+    const timerEl = document.getElementById('energy-timer-text');
+    const dailyEl = document.getElementById('daily-sortie-text');
+    if (!pipsEl) return;
+
+    pipsEl.innerHTML = Array.from({ length: st.max }, (_, i) => {
+      const filled = st.isDemo || i < st.current;
+      return `<span class="energy-pip ${filled ? 'filled' : ''}"></span>`;
+    }).join('');
+
+    if (st.isDemo) {
+      countEl.textContent = '∞';
+      timerEl.textContent = '시연 무제한';
+      dailyEl.textContent = '제한 없음';
+    } else {
+      countEl.textContent = `${st.current}/${st.max}`;
+      if (st.current >= st.max) {
+        timerEl.textContent = '가득 참';
+      } else {
+        const m = Math.floor(st.msToNext / 60000);
+        const s = Math.floor((st.msToNext % 60000) / 1000);
+        timerEl.textContent = `+1 (${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')})`;
+      }
+      dailyEl.textContent = `오늘 ${st.dailyCount}/${st.dailyLimit}회`;
+    }
+  }
+
   _renderLobby() {
+    this._renderEnergyBar();
     const weapon = this.state.getEquippedWeapon();
     const ammo = this.state.getEquippedAmmo();
     const ammoCount = this.state.getEquippedAmmoCount();
@@ -661,8 +734,9 @@ class App {
     tag.className = `status-tag ${report.isPractice ? '' : 'passed'}`;
 
     const acc = report.shotsFired > 0 ? Math.round((report.hits / report.shotsFired) * 100) : 0;
+    const reasonTag = report.reason === 'retreat' ? '중도 귀환(조기 정산)' : '작전 종료';
     document.getElementById('settle-subtitle').textContent =
-      `${report.mapName} · 사격 ${report.shotsFired}발 (명중률 ${acc}%) · 탐지 ${report.detectionsRecorded}회`;
+      `${report.mapName} · ${reasonTag} · 사격 ${report.shotsFired}발 (명중률 ${acc}%) · 탐지 ${report.detectionsRecorded}회`;
 
     const aCfg = this.balance.animals;
     const speciesOrder = report.isBird

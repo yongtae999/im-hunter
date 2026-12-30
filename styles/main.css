@@ -993,6 +993,68 @@ html, body {
   accent-color: var(--accent);
 }
 
+/* Lobby Energy Gauge */
+.energy-card {
+  padding: 10px 12px;
+  background: linear-gradient(135deg, rgba(22, 42, 56, 0.9), var(--bg-card));
+  border-color: rgba(53, 208, 127, 0.28);
+}
+
+.energy-left,
+.energy-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.energy-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffe28a;
+  white-space: nowrap;
+}
+
+.energy-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.energy-pip {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgba(148, 179, 206, 0.16);
+  border: 1px solid var(--border-strong);
+}
+
+.energy-pip.filled {
+  background: linear-gradient(180deg, #5ef0a1, #27a866);
+  border-color: #79f2b2;
+  box-shadow: 0 0 6px rgba(53, 208, 127, 0.5);
+}
+
+.energy-count {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #9bf7c6;
+}
+
+.energy-timer {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.daily-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(59, 158, 255, 0.15);
+  color: #9fd0ff;
+  white-space: nowrap;
+}
+
 .shop-tab {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -1290,6 +1352,11 @@ html, body {
 
 .hud-badge.night { color: #8cc6ff; }
 .hud-badge.practice { color: #79f2b2; }
+.hud-badge.timer-urgent {
+  color: #ff9c9c;
+  border-color: rgba(240, 90, 90, 0.75);
+  background: rgba(130, 18, 18, 0.78);
+}
 
 .hud-zone-title {
   font-size: 12.5px;

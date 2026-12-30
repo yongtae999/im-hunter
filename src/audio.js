@@ -21,6 +21,7 @@ class SoundEngine {
 
     this._ambienceMode = null;
     this._ambienceNodes = [];
+    this._ambienceDroneGain = null;
     this._ambienceInterval = null;
 
     this._bindSafariUnlock();
@@ -178,14 +179,19 @@ class SoundEngine {
     this._ambienceNodes.push(windSrc);
 
     if (mode === 'night') {
-      // Low eerie night tension drone (55Hz + 82.4Hz subtle harmonic)
+      // Low eerie night tension drone (55Hz + 82.4Hz subtle harmonic) with dynamic intensity gain
+      const droneBus = ctx.createGain();
+      droneBus.gain.setValueAtTime(1.0, now);
+      droneBus.connect(this.bgmBus);
+      this._ambienceDroneGain = droneBus;
+
       [55, 82.4].forEach((freq, idx) => {
         const drone = ctx.createOscillator();
         const dg = ctx.createGain();
         drone.type = idx === 0 ? 'sine' : 'triangle';
         drone.frequency.setValueAtTime(freq, now);
         dg.gain.setValueAtTime(idx === 0 ? 0.14 : 0.05, now);
-        drone.connect(dg).connect(this.bgmBus);
+        drone.connect(dg).connect(droneBus);
         drone.start(now);
         this._ambienceNodes.push(drone);
       });
@@ -237,6 +243,12 @@ class SoundEngine {
     }
   }
 
+  setAmbienceIntensity(intensity = 0) {
+    if (!this.ctx || !this._ambienceDroneGain) return;
+    const clamped = Math.max(0, Math.min(1, intensity));
+    this._ambienceDroneGain.gain.setTargetAtTime(1.0 + clamped * 1.15, this.ctx.currentTime, 0.25);
+  }
+
   stopAmbience() {
     if (this._ambienceInterval) {
       clearInterval(this._ambienceInterval);
@@ -246,7 +258,48 @@ class SoundEngine {
       try { n.stop(); } catch {}
     });
     this._ambienceNodes = [];
+    this._ambienceDroneGain = null;
     this._ambienceMode = null;
+  }
+
+  // Soft distance-attenuated footstep rhythm during pre-spawn ambush cue
+  playFootstepRhythm(distanceMeters = 120) {
+    if (!this._canPlaySfx()) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._reserveVoice(0.55)) return;
+    const now = ctx.currentTime;
+    const atten = this._distAttenuation(distanceMeters);
+
+    [0, 0.22, 0.44].forEach((offset) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this._createNoiseBuffer(ctx, 0.09, 2.4);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(420, now + offset);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.16 * atten, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
+      src.connect(lp).connect(g).connect(this.sfxBus);
+      src.start(now + offset);
+    });
+  }
+
+  // Late-sortie remaining time warning tick (15s, 10s, 5s)
+  playTimeWarning(urgent = false) {
+    if (!this._canPlaySfx()) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._reserveVoice(0.25)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(urgent ? 980 : 720, now);
+    osc.frequency.exponentialRampToValueAtTime(urgent ? 640 : 520, now + 0.14);
+    g.gain.setValueAtTime(urgent ? 0.18 : 0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g).connect(this.sfxBus);
+    osc.start(now);
+    osc.stop(now + 0.17);
   }
 
   playTestSfx() {

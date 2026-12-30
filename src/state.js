@@ -87,6 +87,12 @@ export class GameState {
       speciesRatio: { ...b.difficultyDefaults.speciesRatio },
       totalCaptures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
       missionsCompleted: 0,
+      energy: {
+        current: b.energy?.maxEnergy ?? 5,
+        lastUpdateMs: Date.now(),
+        dailyDate: this._todayKey(),
+        dailyCount: 0
+      },
       career: {
         sorties: 0,
         shotsFired: 0,
@@ -140,8 +146,13 @@ export class GameState {
           recentProtectedHistory: Array.isArray(parsed.career?.recentProtectedHistory)
             ? parsed.career.recentProtectedHistory.slice(-5)
             : []
+        },
+        energy: {
+          ...defaults.energy,
+          ...(parsed.energy || {})
         }
       };
+      this.syncEnergy();
 
       // Migrate v1 ownedGear if present
       if (Array.isArray(parsed.ownedGear)) {
@@ -418,6 +429,112 @@ export class GameState {
     this.data.equippedDogId = dogId;
     this.save();
     return true;
+  }
+
+  _todayKey() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  _getNormalEnergyObj() {
+    return this.isDemoMode && this._normalSnapshot
+      ? this._normalSnapshot.energy
+      : this.data.energy;
+  }
+
+  syncEnergy(nowMs = Date.now()) {
+    const e = this._getNormalEnergyObj();
+    if (!e) return;
+    const cfg = this.balance.energy || { maxEnergy: 5, rechargeMs: 600000, dailySortieLimit: 15 };
+    const today = this._todayKey();
+
+    let dirty = false;
+    if (e.dailyDate !== today) {
+      e.dailyDate = today;
+      e.dailyCount = 0;
+      dirty = true;
+    }
+
+    // Clock rollback defense: never grant energy or negative countdown if system clock goes backwards
+    if (typeof e.lastUpdateMs !== 'number' || nowMs < e.lastUpdateMs) {
+      e.lastUpdateMs = nowMs;
+      dirty = true;
+    }
+
+    if (e.current < cfg.maxEnergy) {
+      const elapsed = nowMs - e.lastUpdateMs;
+      const gained = Math.floor(elapsed / cfg.rechargeMs);
+      if (gained > 0) {
+        e.current = Math.min(cfg.maxEnergy, e.current + gained);
+        e.lastUpdateMs = e.current >= cfg.maxEnergy ? nowMs : e.lastUpdateMs + gained * cfg.rechargeMs;
+        dirty = true;
+      }
+    } else {
+      e.lastUpdateMs = nowMs;
+    }
+
+    if (dirty && !this.isDemoMode) {
+      this.save();
+    }
+  }
+
+  getEnergyStatus(nowMs = Date.now()) {
+    this.syncEnergy(nowMs);
+    const e = this._getNormalEnergyObj();
+    const cfg = this.balance.energy || { maxEnergy: 5, rechargeMs: 600000, costPerSortie: 1, dailySortieLimit: 15 };
+    const msToNext = e.current >= cfg.maxEnergy
+      ? 0
+      : Math.max(0, cfg.rechargeMs - (nowMs - e.lastUpdateMs));
+    return {
+      current: e.current,
+      max: cfg.maxEnergy,
+      msToNext,
+      dailyCount: e.dailyCount || 0,
+      dailyLimit: cfg.dailySortieLimit,
+      isDemo: this.isDemoMode
+    };
+  }
+
+  consumeSortieEnergy(nowMs = Date.now()) {
+    if (this.isDemoMode) return { ok: true };
+    this.syncEnergy(nowMs);
+    const e = this.data.energy;
+    const cfg = this.balance.energy || { maxEnergy: 5, rechargeMs: 600000, costPerSortie: 1, dailySortieLimit: 15 };
+    if ((e.dailyCount || 0) >= cfg.dailySortieLimit) {
+      return { ok: false, reason: 'daily_limit' };
+    }
+    if (e.current < cfg.costPerSortie) {
+      return { ok: false, reason: 'no_energy' };
+    }
+    const wasFull = e.current >= cfg.maxEnergy;
+    e.current -= cfg.costPerSortie;
+    e.dailyCount = (e.dailyCount || 0) + 1;
+    if (wasFull) {
+      e.lastUpdateMs = nowMs;
+    }
+    this.save();
+    return { ok: true };
+  }
+
+  refillEnergyForTesting() {
+    const e = this._getNormalEnergyObj();
+    const cfg = this.balance.energy || { maxEnergy: 5 };
+    if (!e) return;
+    e.current = cfg.maxEnergy;
+    e.lastUpdateMs = Date.now();
+    e.dailyCount = 0;
+    e.dailyDate = this._todayKey();
+    if (!this.isDemoMode) {
+      this.save();
+    } else {
+      // Persist normal snapshot back to localStorage so refill works even while inspecting Demo
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this._normalSnapshot));
+      } catch {}
+    }
   }
 
   recordQuizResult(score) {

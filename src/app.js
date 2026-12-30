@@ -36,6 +36,7 @@ class App {
     }
 
     this.state = new GameState(this.balance);
+    sound.applySettings(this.state.settings);
 
     this.quiz = new QuizController(this.quizData, this.balance, this.state, {
       onExit: () => this.navigate('profile'),
@@ -180,9 +181,70 @@ class App {
       this.navigate('profile');
     });
 
-    document.getElementById('btn-sound-toggle').addEventListener('click', (e) => {
-      const muted = sound.toggleMute();
-      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+    // Settings modal (SFX / BGM / Double-tap fire)
+    const settingsModal = document.getElementById('modal-settings');
+    const syncSettingsUI = () => {
+      const st = this.state.settings;
+      document.getElementById('slider-sfx-vol').value = st.sfxVolume;
+      document.getElementById('val-sfx-vol').textContent = st.sfxMuted ? '음소거' : `${st.sfxVolume}%`;
+      document.getElementById('btn-sfx-mute').textContent = st.sfxMuted ? '해제' : '음소거';
+      document.getElementById('slider-bgm-vol').value = st.bgmVolume;
+      document.getElementById('val-bgm-vol').textContent = st.bgmMuted ? '음소거' : `${st.bgmVolume}%`;
+      document.getElementById('btn-bgm-mute').textContent = st.bgmMuted ? '해제' : '음소거';
+      document.getElementById('chk-double-tap-fire').checked = Boolean(st.doubleTapFire);
+    };
+    const openSettings = () => {
+      sound.playClick();
+      syncSettingsUI();
+      settingsModal.classList.remove('hidden');
+    };
+    const closeSettings = () => {
+      sound.playClick();
+      this.state.saveSettings();
+      settingsModal.classList.add('hidden');
+    };
+
+    document.getElementById('btn-open-settings').addEventListener('click', openSettings);
+    document.getElementById('btn-settings-close').addEventListener('click', closeSettings);
+    document.getElementById('btn-settings-close-x').addEventListener('click', closeSettings);
+
+    document.getElementById('slider-sfx-vol').addEventListener('input', (e) => {
+      this.state.settings.sfxVolume = Number(e.target.value);
+      this.state.settings.sfxMuted = false;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('btn-sfx-mute').addEventListener('click', () => {
+      this.state.settings.sfxMuted = !this.state.settings.sfxMuted;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('btn-sfx-test').addEventListener('click', () => {
+      sound.playTestSfx();
+    });
+
+    document.getElementById('slider-bgm-vol').addEventListener('input', (e) => {
+      this.state.settings.bgmVolume = Number(e.target.value);
+      this.state.settings.bgmMuted = false;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('btn-bgm-mute').addEventListener('click', () => {
+      this.state.settings.bgmMuted = !this.state.settings.bgmMuted;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('btn-bgm-test').addEventListener('click', () => {
+      sound.playTestBgm();
+    });
+
+    document.getElementById('chk-double-tap-fire').addEventListener('change', (e) => {
+      this.state.settings.doubleTapFire = e.target.checked;
+      this.state.saveSettings();
     });
 
     document.querySelectorAll('.nav-item').forEach((btn) => {

@@ -8,12 +8,15 @@ export class ShopController {
     this.callbacks = callbacks;
 
     this.activeCategory = 'weapons';
+    this.activeWeaponSub = 'night'; // 'night' | 'air'
     this.activeGearSub = 'thermal'; // 'thermal' | 'dog'
     this.selectedIds = {
       weapons: state.data.equippedWeaponId,
+      air: state.data.equippedAirRifleId,
       ammo: state.data.equippedAmmoId,
       thermal: state.data.equippedThermalId || balance.gear.thermal[0].id,
-      dog: state.data.equippedDogId || balance.gear.dog[0].id
+      dog: state.data.equippedDogId || balance.gear.dog[0].id,
+      consumables: (balance.consumables && balance.consumables[0]?.id) || 'breath_stabilizer'
     };
 
     this.els = {
@@ -37,12 +40,24 @@ export class ShopController {
     });
 
     if (this.activeCategory === 'weapons') {
-      this._renderWeapons();
+      this._renderWeaponsRoot();
     } else if (this.activeCategory === 'ammo') {
       this._renderAmmo();
-    } else {
+    } else if (this.activeCategory === 'gear') {
       this._renderGear();
+    } else {
+      this._renderConsumables();
     }
+  }
+
+  _buildTradeoffHtml(item) {
+    if (!item.pro && !item.con) return '';
+    return `
+      <div class="tradeoff-tags">
+        ${item.pro ? `<span class="tradeoff-pill pro">👍 ${item.pro}</span>` : ''}
+        ${item.con ? `<span class="tradeoff-pill con">👎 ${item.con}</span>` : ''}
+      </div>
+    `;
   }
 
   _buildStatBarRow(label, selectedVal, equippedVal, displayText, unitDeltaSuffix = '', lowerIsBetter = false, customDiff = null, fillOverride = null, markerOverride = null) {
@@ -76,7 +91,34 @@ export class ShopController {
     `;
   }
 
-  _renderWeapons() {
+  _renderWeaponsRoot() {
+    const isNight = this.activeWeaponSub === 'night';
+    const subTabsHtml = `
+      <div class="gear-subtabs">
+        <button id="subtab-w-night" class="gear-subtab ${isNight ? 'active' : ''}" type="button">🌙 야간 엽총 (5종)</button>
+        <button id="subtab-w-air" class="gear-subtab ${!isNight ? 'active' : ''}" type="button">☀️ 주간 공기총 (3종)</button>
+      </div>
+    `;
+
+    if (isNight) {
+      this._renderNightWeapons(subTabsHtml);
+    } else {
+      this._renderAirRifles(subTabsHtml);
+    }
+
+    document.getElementById('subtab-w-night')?.addEventListener('click', () => {
+      sound.playClick();
+      this.activeWeaponSub = 'night';
+      this.render();
+    });
+    document.getElementById('subtab-w-air')?.addEventListener('click', () => {
+      sound.playClick();
+      this.activeWeaponSub = 'air';
+      this.render();
+    });
+  }
+
+  _renderNightWeapons(subTabsHtml) {
     const weapons = this.balance.weapons;
     const equipped = this.state.getEquippedWeapon();
     const selected = weapons.find((w) => w.id === this.selectedIds.weapons) || equipped;
@@ -98,20 +140,22 @@ export class ShopController {
     }
 
     this.els.compareCard.innerHTML = `
-      <div class="compare-header">
+      ${subTabsHtml}
+      <div class="compare-header mt-12">
         <div>
           <h3 class="compare-title">${selected.fullName}</h3>
           <p class="card-sub">${selected.description}</p>
         </div>
         <span class="compare-price mono">${selected.price === 0 ? '기본 지급' : formatWon(selected.price)}</span>
       </div>
+      ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: 현재 장착 총기 <strong>${equipped.name}</strong> (흰색 세로선)</div>
       <div class="stat-bars">
         ${this._buildStatBarRow('반동제어', selected.stats.recoilControl, equipped.stats.recoilControl, `${selected.stats.recoilControl}`)}
         ${this._buildStatBarRow('장전속도', selected.stats.reloadSpeed, equipped.stats.reloadSpeed, `${selected.stats.reloadSpeed}`)}
         ${this._buildStatBarRow('조준안정감', selected.stats.aimStability, equipped.stats.aimStability, `${selected.stats.aimStability}`)}
       </div>
-      <div class="card-sub mt-12 mono">탄창 ${selected.magSize}발 · 재장전 ${selected.gameplay.reloadDurationSec}초</div>
+      <div class="card-sub mt-12 mono">탄창 ${selected.magSize}발 · 재장전 ${selected.gameplay.reloadDurationSec}초 · 연사 ${selected.gameplay.fireCooldownSec}초</div>
       ${actionBtnHtml}
     `;
 
@@ -136,7 +180,8 @@ export class ShopController {
       card.innerHTML = `
         <div>
           <div class="shop-item-name">${w.name} <span class="card-sub">(${w.fullName})</span></div>
-          <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability}</div>
+          <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability} · ${w.magSize}발</div>
+          <div class="shop-item-tradeoff">${w.pro || ''}</div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${w.price === 0 ? '기본' : formatWon(w.price)}</span>
@@ -146,6 +191,85 @@ export class ShopController {
       card.addEventListener('click', () => {
         sound.playClick();
         this.selectedIds.weapons = w.id;
+        this.render();
+      });
+      this.els.itemList.appendChild(card);
+    });
+  }
+
+  _renderAirRifles(subTabsHtml) {
+    const list = this.balance.airRifles || [];
+    const equipped = this.state.getEquippedAirRifle();
+    const selected = list.find((w) => w.id === this.selectedIds.air) || equipped;
+    this.selectedIds.air = selected.id;
+
+    const owned = this.state.hasAirRifle(selected.id);
+    const isEquipped = equipped && equipped.id === selected.id;
+    const affordable = this.state.canAfford(selected.price);
+
+    let actionBtnHtml = '';
+    if (isEquipped) {
+      actionBtnHtml = `<button class="btn btn-secondary full mt-12" disabled>주간 조류모드 장착 중</button>`;
+    } else if (owned) {
+      actionBtnHtml = `<button id="btn-air-action" class="btn btn-accent full mt-12" type="button">이 공기총 장착하기</button>`;
+    } else {
+      actionBtnHtml = `<button id="btn-air-action" class="btn btn-primary full mt-12" type="button" ${affordable ? '' : 'disabled'}>
+        ${affordable ? `${formatWon(selected.price)} 구매 및 장착` : `잔액 부족 (${formatWon(selected.price)})`}
+      </button>`;
+    }
+
+    this.els.compareCard.innerHTML = `
+      ${subTabsHtml}
+      <div class="compare-header mt-12">
+        <div>
+          <h3 class="compare-title">${selected.fullName}</h3>
+          <p class="card-sub">${selected.description}</p>
+        </div>
+        <span class="compare-price mono">${selected.price === 0 ? '기본 지급' : formatWon(selected.price)}</span>
+      </div>
+      ${this._buildTradeoffHtml(selected)}
+      <div class="compare-vs-label">비교 기준: 현재 장착 공기총 <strong>${equipped.name}</strong> (주간 조류모드 적용)</div>
+      <div class="stat-bars">
+        ${this._buildStatBarRow('반동제어', selected.stats.recoilControl, equipped.stats.recoilControl, `${selected.stats.recoilControl}`)}
+        ${this._buildStatBarRow('장전속도', selected.stats.reloadSpeed, equipped.stats.reloadSpeed, `${selected.stats.reloadSpeed}`)}
+        ${this._buildStatBarRow('조준안정감', selected.stats.aimStability, equipped.stats.aimStability, `${selected.stats.aimStability}`)}
+      </div>
+      <div class="card-sub mt-12 mono">탄창 ${selected.magSize}발 · 무료 납탄 ${selected.startingPellets}발 · 연사 ${selected.gameplay.fireCooldownSec}초</div>
+      ${actionBtnHtml}
+    `;
+
+    document.getElementById('btn-air-action')?.addEventListener('click', () => {
+      sound.playClick();
+      if (owned) {
+        this.state.equipAirRifle(selected.id);
+      } else {
+        this.state.buyAirRifle(selected.id);
+      }
+      this.callbacks.onStateChange();
+      this.render();
+    });
+
+    this.els.itemList.innerHTML = '';
+    list.forEach((w) => {
+      const wOwned = this.state.hasAirRifle(w.id);
+      const wEq = equipped.id === w.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `shop-item-card ${w.id === selected.id ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div>
+          <div class="shop-item-name">${w.name} <span class="card-sub">(${w.magSize}발 · 무료납탄 ${w.startingPellets}발)</span></div>
+          <div class="shop-item-meta mono">반동 ${w.stats.recoilControl} · 장전 ${w.stats.reloadSpeed} · 안정 ${w.stats.aimStability}</div>
+          <div class="shop-item-tradeoff">${w.pro || ''}</div>
+        </div>
+        <div class="shop-item-right">
+          <span class="mono">${w.price === 0 ? '기본' : formatWon(w.price)}</span>
+          <span class="status-tag ${wEq ? 'passed' : wOwned ? '' : 'locked'}">${wEq ? '장착 중' : wOwned ? '보유 중' : '미보유'}</span>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        sound.playClick();
+        this.selectedIds.air = w.id;
         this.render();
       });
       this.els.itemList.appendChild(card);
@@ -171,6 +295,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: 현재 장착 실탄 <strong>${equipped.name}</strong> · 보유 수량 <strong class="mono">${stock}발</strong></div>
       <div class="stat-bars">
         ${this._buildStatBarRow(
@@ -218,8 +343,9 @@ export class ShopController {
       card.className = `shop-item-card ${a.id === selected.id ? 'selected' : ''}`;
       card.innerHTML = `
         <div>
-          <div class="shop-item-name">${a.name} 실탄 <span class="card-sub">(100발)</span></div>
+          <div class="shop-item-name">${a.name} <span class="card-sub">(100발)</span></div>
           <div class="shop-item-meta mono">사거리 ${a.stats.effectiveRangeMeters}m · 저지력 ${a.stats.stoppingPower} · 탄속 ${a.stats.muzzleVelocity}</div>
+          <div class="shop-item-tradeoff">${a.pro || ''}</div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(a.price)}</span>
@@ -239,8 +365,8 @@ export class ShopController {
     const isThermal = this.activeGearSub === 'thermal';
     const subTabsHtml = `
       <div class="gear-subtabs">
-        <button id="subtab-thermal" class="gear-subtab ${isThermal ? 'active' : ''}" type="button">🌡️ 열화상카메라 (3단계)</button>
-        <button id="subtab-dog" class="gear-subtab ${!isThermal ? 'active' : ''}" type="button">🐕 수렵견 (3단계)</button>
+        <button id="subtab-thermal" class="gear-subtab ${isThermal ? 'active' : ''}" type="button">🌡️ 열화상 (${this.balance.gear.thermal.length}종)</button>
+        <button id="subtab-dog" class="gear-subtab ${!isThermal ? 'active' : ''}" type="button">🐕 수렵견 (${this.balance.gear.dog.length}종)</button>
       </div>
     `;
 
@@ -298,6 +424,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: <strong>${eqLabel}</strong> (흰색 세로선)</div>
       <div class="stat-bars">
         ${this._buildStatBarRow(
@@ -312,7 +439,7 @@ export class ShopController {
           (eqRange / 1000) * 100
         )}
         ${this._buildStatBarRow('열원 선명도', selected.stats.clarityScore, eqClarity, `${selected.stats.clarityScore}`)}
-        ${this._buildStatBarRow('전술 판별 지원', selected.stats.tacticalAssist, eqAssist, `${selected.stats.tacticalAssist}`)}
+        ${this._buildStatBarRow('전술 시야 지원', selected.stats.tacticalAssist, eqAssist, `${selected.stats.tacticalAssist}`)}
       </div>
       <div class="quiz-mini-summary mt-12">특수 효과: <strong>${selected.effectLabel}</strong></div>
       ${actionBtnHtml}
@@ -340,6 +467,7 @@ export class ShopController {
         <div>
           <div class="shop-item-name">${t.icon} ${t.tier}단계 · ${t.name}</div>
           <div class="shop-item-meta">${t.effectLabel}</div>
+          <div class="shop-item-tradeoff">${t.pro || ''}</div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(t.price)}</span>
@@ -382,7 +510,6 @@ export class ShopController {
       </button>`;
     }
 
-    // Convert ping interval (12s -> 4s) into higher-is-better bar percentage (12s = 15%, 4s = 100%)
     const pingToPct = (sec) => Math.max(15, Math.min(100, ((13 - sec) / 9) * 100));
 
     this.els.compareCard.innerHTML = `
@@ -394,6 +521,7 @@ export class ShopController {
         </div>
         <span class="compare-price mono">${formatWon(selected.price)}</span>
       </div>
+      ${this._buildTradeoffHtml(selected)}
       <div class="compare-vs-label">비교 기준: <strong>${eqLabel}</strong> (흰색 세로선)</div>
       <div class="stat-bars">
         ${this._buildStatBarRow(
@@ -436,6 +564,7 @@ export class ShopController {
         <div>
           <div class="shop-item-name">${d.icon} ${d.tier}단계 · ${d.name}</div>
           <div class="shop-item-meta">${d.effectLabel}</div>
+          <div class="shop-item-tradeoff">${d.pro || ''}</div>
         </div>
         <div class="shop-item-right">
           <span class="mono">${formatWon(d.price)}</span>
@@ -445,6 +574,76 @@ export class ShopController {
       card.addEventListener('click', () => {
         sound.playClick();
         this.selectedIds.dog = d.id;
+        this.render();
+      });
+      this.els.itemList.appendChild(card);
+    });
+  }
+
+  _renderConsumables() {
+    const list = this.balance.consumables || [];
+    const selected = list.find((c) => c.id === this.selectedIds.consumables) || list[0];
+    this.selectedIds.consumables = selected.id;
+
+    const count = this.state.getConsumableCount(selected.id);
+    const active = this.state.data.activeConsumables.includes(selected.id);
+    const affordable = this.state.canAfford(selected.price);
+
+    this.els.compareCard.innerHTML = `
+      <div class="compare-header">
+        <div>
+          <h3 class="compare-title">${selected.icon} ${selected.name}</h3>
+          <p class="card-sub">${selected.description}</p>
+        </div>
+        <span class="compare-price mono">${formatWon(selected.price)}</span>
+      </div>
+      ${this._buildTradeoffHtml(selected)}
+      <div class="quiz-mini-summary mt-12">효과: <strong>${selected.effectLabel}</strong> · 보유 <strong class="mono">${count}개</strong></div>
+      <div class="btn-row mt-12">
+        <button id="btn-buy-cons" class="btn btn-primary full" type="button" ${affordable ? '' : 'disabled'}>
+          ${affordable ? `1개 구매 (${formatWon(selected.price)})` : '잔액 부족'}
+        </button>
+        ${count > 0 ? `<button id="btn-toggle-cons" class="btn ${active ? 'btn-accent' : 'btn-secondary'}" type="button">${active ? '출동 장착 중 ✓' : '출동 시 사용'}</button>` : ''}
+      </div>
+    `;
+
+    document.getElementById('btn-buy-cons')?.addEventListener('click', () => {
+      sound.playClick();
+      if (this.state.buyConsumable(selected.id)) {
+        sound.playHit(true);
+        this.callbacks.onStateChange();
+        this.render();
+      }
+    });
+
+    document.getElementById('btn-toggle-cons')?.addEventListener('click', () => {
+      sound.playClick();
+      this.state.toggleConsumable(selected.id);
+      this.callbacks.onStateChange();
+      this.render();
+    });
+
+    this.els.itemList.innerHTML = '';
+    list.forEach((c) => {
+      const cnt = this.state.getConsumableCount(c.id);
+      const isAct = this.state.data.activeConsumables.includes(c.id);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `shop-item-card ${c.id === selected.id ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div>
+          <div class="shop-item-name">${c.icon} ${c.name}</div>
+          <div class="shop-item-meta">${c.effectLabel}</div>
+          <div class="shop-item-tradeoff">${c.pro || ''}</div>
+        </div>
+        <div class="shop-item-right">
+          <span class="mono">${formatWon(c.price)}</span>
+          <span class="status-tag ${isAct ? 'passed' : cnt > 0 ? '' : 'locked'}">${isAct ? `장착 (${cnt}개)` : `보유 ${cnt}개`}</span>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        sound.playClick();
+        this.selectedIds.consumables = c.id;
         this.render();
       });
       this.els.itemList.appendChild(card);

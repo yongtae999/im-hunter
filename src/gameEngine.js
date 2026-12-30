@@ -64,19 +64,22 @@ export class HuntingGameEngine {
     this.dragging = false;
     this.dragPointerId = null;
     this.lastPointer = { x: 0, y: 0 };
+    this._tapMoved = 0;
+    this._lastTapTime = 0;
     this.jogState = { up: false, down: false, left: false, right: false };
 
     this._bindEvents();
   }
 
   _bindEvents() {
-    // Free 2D reticle drag aiming + edge camera panning (isolated pointerId so jog-shuttle never conflicts)
+    // Free 2D reticle drag aiming + edge camera panning + optional double-tap fire
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.running || !this.session) return;
       if (this.dragPointerId !== null) return;
       this.dragging = true;
       this.dragPointerId = e.pointerId;
       this.lastPointer = { x: e.clientX, y: e.clientY };
+      this._tapMoved = 0;
       this.canvas.setPointerCapture?.(e.pointerId);
     });
 
@@ -85,6 +88,7 @@ export class HuntingGameEngine {
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
+      this._tapMoved += Math.hypot(dx, dy);
 
       const zoomScale = this.session.zoomed ? 0.5 : 1.0;
       const maxOffX = (this.viewW || 390) * 0.34;
@@ -113,8 +117,22 @@ export class HuntingGameEngine {
 
     const stopDrag = (e) => {
       if (this.dragPointerId !== null && e && e.pointerId !== this.dragPointerId) return;
+      const wasQuickTap = e && e.type === 'pointerup' && this._tapMoved < 14;
       this.dragging = false;
       this.dragPointerId = null;
+
+      if (wasQuickTap && this.running && !this.paused && this.session && this.state.settings.doubleTapFire) {
+        const now = performance.now();
+        if (now - this._lastTapTime <= 300) {
+          this._lastTapTime = 0;
+          // Prevent misfire during reload or empty mag
+          if (!this.session.reloading && this.session.mag > 0) {
+            this.fire();
+          }
+        } else {
+          this._lastTapTime = now;
+        }
+      }
     };
     this.canvas.addEventListener('pointerup', stopDrag);
     this.canvas.addEventListener('pointercancel', stopDrag);
@@ -211,16 +229,26 @@ export class HuntingGameEngine {
     const isBird = mode === 'bird';
     const birdCfg = this.balance.birdMode;
 
-    const weapon = isBird ? birdCfg.airRifle : this.state.getEquippedWeapon();
+    const weapon = isBird ? this.state.getEquippedAirRifle() : this.state.getEquippedWeapon();
     const ammo = isBird ? birdCfg.airPellet : this.state.getEquippedAmmo();
     const map = this.balance.maps.find((m) => m.id === mapId) || this.balance.maps[0];
     const thermalGear = isBird ? null : this.state.getEquippedThermal();
     const dogGear = isBird ? null : this.state.getEquippedDog();
 
+    // Consume active consumables for non-practice sorties
+    const usedConsumables = isPractice ? [] : this.state.consumeActiveConsumablesForSortie();
+    const buffs = { swayMult: 1.0, recoilMult: 1.0, spawnIntervalMult: 1.0, fleeMult: 1.0 };
+    usedConsumables.forEach((c) => {
+      if (c.gameplay?.swayMult) buffs.swayMult *= c.gameplay.swayMult;
+      if (c.gameplay?.recoilMult) buffs.recoilMult *= c.gameplay.recoilMult;
+      if (c.gameplay?.spawnIntervalMult) buffs.spawnIntervalMult *= c.gameplay.spawnIntervalMult;
+      if (c.gameplay?.fleeMult) buffs.fleeMult *= c.gameplay.fleeMult;
+    });
+
     const totalStock = isPractice
       ? Infinity
       : isBird
-        ? birdCfg.airRifle.startingPellets
+        ? (weapon.startingPellets || 40)
         : this.state.getEquippedAmmoCount();
     const initialMag = isPractice ? weapon.magSize : Math.min(weapon.magSize, totalStock);
     const initialReserve = isPractice ? Infinity : Math.max(0, totalStock - initialMag);
@@ -230,6 +258,7 @@ export class HuntingGameEngine {
       : this.balance.visionAndDetection.basePingIntervalSec;
 
     this.jogState = { up: false, down: false, left: false, right: false };
+    this._lastTapTime = 0;
 
     this.session = {
       mode,
@@ -241,6 +270,8 @@ export class HuntingGameEngine {
       ammo,
       thermalGear,
       dogGear,
+      buffs,
+      usedConsumables,
       thermalOn: false,
       zoomed: false,
       timeLeft: isPractice
@@ -321,6 +352,10 @@ export class HuntingGameEngine {
     this.running = true;
     this.paused = false;
     this.lastTs = performance.now();
+    sound.startAmbience(isBird || isPractice ? 'day' : 'night');
+    if (usedConsumables.length > 0) {
+      this._pushToast(`보조품 적용: ${usedConsumables.map((c) => `${c.icon}${c.name}`).join(', ')}`, '');
+    }
     this.rafId = requestAnimationFrame((ts) => this._loop(ts));
   }
 
@@ -376,6 +411,7 @@ export class HuntingGameEngine {
   stop() {
     this.running = false;
     this.paused = false;
+    sound.stopAmbience();
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -547,6 +583,7 @@ export class HuntingGameEngine {
       yaw: randRange(-halfSpan, halfSpan),
       pitch: basePitchVal,
       basePitch: basePitchVal,
+      altitude: isBirdEntity ? 0 : (spec.airborne ? randRange(36, 74) : 0),
       distance: dist,
       dir,
       velDist: randRange(-6.5, 6.5), // Diagonal depth approach/retreat velocity (m/s)
@@ -594,7 +631,8 @@ export class HuntingGameEngine {
 
     boar.charging = true;
     boar.fleeing = false;
-    boar.chargeTimer = boar.spec.chargeDurationSec || 3.8;
+    const extraSec = s.dogGear?.chargeExtraSec || 0;
+    boar.chargeTimer = (boar.spec.chargeDurationSec || 3.8) + extraSec;
     sound.playChargeWarning();
 
     const hasChargeAlert = s.dogGear && s.dogGear.features.includes('charge_alert');
@@ -694,7 +732,7 @@ export class HuntingGameEngine {
       // Closer distance = higher accuracy, but sharply higher flee probability
       if (!a.fleeing && !a.birdState) {
         const proximityFactor = clamp((200 - a.distance) / 130, 0, 1.35);
-        const fleeChance = a.spec.baseFleeChance * (0.4 + proximityFactor * a.spec.closeFleeMultiplier);
+        const fleeChance = a.spec.baseFleeChance * (0.4 + proximityFactor * a.spec.closeFleeMultiplier) * (s.buffs?.fleeMult || 1.0);
         if (Math.random() < fleeChance) {
           a.fleeing = true;
           a.fleeTimer = 4.5;
@@ -782,7 +820,7 @@ export class HuntingGameEngine {
 
   _getSwayOffset() {
     const s = this.session;
-    const amp = s.weapon.gameplay.swayAmplitudePx * (s.zoomed ? 0.55 : 1.0);
+    const amp = s.weapon.gameplay.swayAmplitudePx * (s.zoomed ? 0.55 : 1.0) * (s.buffs?.swayMult || 1.0);
     const freq = s.weapon.gameplay.swayFrequencyHz;
     const t = s.elapsed;
     return {
@@ -791,21 +829,56 @@ export class HuntingGameEngine {
     };
   }
 
-  _projectPoint(yaw, pitch, distance) {
+  _getFovDeg() {
     const s = this.session;
-    const fov = s.zoomed ? this.balance.gameplay.zoomFovDeg : this.balance.gameplay.fieldOfViewDeg;
+    const baseFov = s.zoomed ? this.balance.gameplay.zoomFovDeg : this.balance.gameplay.fieldOfViewDeg;
+    const bonus = s.thermalOn && s.thermalGear?.fovBonusDeg ? s.thermalGear.fovBonusDeg : 0;
+    return baseFov + (s.zoomed ? bonus * 0.5 : bonus);
+  }
+
+  _getHorizonY() {
+    const s = this.session;
+    return this.viewH * 0.54 + (s ? s.aimPitch * (this.viewH * 0.01) : 0);
+  }
+
+  _projectGroundY(distance) {
+    const s = this.session;
+    const horizonY = this._getHorizonY();
+    const zoomMult = s.zoomed ? 1.38 : 1.0;
+    // Perspective ground plane: far targets sit near horizon, close targets sit lower in foreground
+    const depthDrop = (2400 / Math.max(24, distance)) * zoomMult;
+    return clamp(horizonY + depthDrop, horizonY + 8, this.viewH * 0.87);
+  }
+
+  _projectPoint(yaw, pitch, distance, isGroundAnchored = false, altitude = 0, footOffset = 0) {
+    const s = this.session;
+    const fov = this._getFovDeg();
     const relYaw = yaw - s.aimYaw;
-    const relPitch = pitch - s.aimPitch;
     const screenX = this.viewW / 2 + (relYaw / (fov / 2)) * (this.viewW / 2);
-    const horizonY = this.viewH * 0.54;
-    const pitchScale = (this.viewH * 0.45) / (fov * 0.55);
-    const screenY = horizonY - relPitch * pitchScale;
     const scaleFactor = clamp(125 / Math.max(24, distance), 0.16, 2.8) * (s.zoomed ? 1.55 : 1.0);
+
+    let screenY;
+    if (isGroundAnchored) {
+      const groundY = this._projectGroundY(distance);
+      screenY = groundY - footOffset * scaleFactor - altitude * scaleFactor;
+    } else {
+      const horizonY = this._getHorizonY();
+      const pitchScale = (this.viewH * 0.45) / (fov * 0.55);
+      screenY = horizonY - (pitch - s.aimPitch) * pitchScale;
+    }
     return { screenX, screenY, scaleFactor };
   }
 
   _projectAnimal(animal) {
-    const pt = this._projectPoint(animal.yaw, animal.pitch, animal.distance);
+    const isGroundAnchored = !animal.spec.airborne || animal.birdState === 'landed' || animal.birdState === 'alert' || animal.birdState === 'airborne';
+    const pt = this._projectPoint(
+      animal.yaw,
+      animal.pitch,
+      animal.distance,
+      isGroundAnchored,
+      animal.altitude || 0,
+      animal.spec.footOffset || 18
+    );
     return {
       ...pt,
       hitRadius: animal.spec.baseHitRadius * pt.scaleFactor
@@ -842,7 +915,8 @@ export class HuntingGameEngine {
     }
 
     hitProb = clamp(hitProb, 0.12, 0.98);
-    const damage = Math.round(ammo.gameplay.baseDamage * (0.45 + 0.55 * distRatio));
+    const weaponDmgBonus = s.weapon.gameplay?.damageBonus || 0;
+    const damage = Math.round((ammo.gameplay.baseDamage + weaponDmgBonus) * (0.45 + 0.55 * distRatio));
 
     return { hitProb, damage, withinEffective: dist <= effRange };
   }
@@ -884,20 +958,23 @@ export class HuntingGameEngine {
     let bestTarget = null;
     let bestDistPx = Infinity;
 
-    const birdAssist = s.isBird ? (this.balance.birdMode.aimAssistRadiusMult || 1.65) : 1.0;
+    const birdAssist = s.isBird
+      ? (this.balance.birdMode.aimAssistRadiusMult || 1.65) + (s.weapon.gameplay?.aimAssistBonus || 0)
+      : 1.0;
+    const ammoRadiusMult = s.ammo.gameplay?.hitRadiusMult || 1.0;
     for (const animal of s.animals) {
       if (animal.distance > visionLimit && !animal.charging) continue;
       const proj = this._projectAnimal(animal);
       const d = Math.hypot(proj.screenX - retX, proj.screenY - retY);
-      const generousRadius = proj.hitRadius * (s.isBird ? birdAssist : (animal.spec.isSmallFastException ? 1.25 : 1.38));
+      const generousRadius = proj.hitRadius * ammoRadiusMult * (s.isBird ? birdAssist : (animal.spec.isSmallFastException ? 1.25 : 1.38));
       if (d <= generousRadius && d < bestDistPx) {
         bestDistPx = d;
         bestTarget = { animal, proj };
       }
     }
 
-    // Recoil camera kick
-    const kick = s.weapon.gameplay.recoilKickPx;
+    // Recoil camera kick (with ammo & consumable recoil modifiers)
+    const kick = s.weapon.gameplay.recoilKickPx * (s.ammo.gameplay?.recoilMult || 1.0) * (s.buffs?.recoilMult || 1.0);
     s.recoilY += kick;
     s.recoilX += randRange(-kick * 0.28, kick * 0.28);
     s.aimPitch = clamp(s.aimPitch + kick * 0.055, -22, 26);
@@ -1175,9 +1252,9 @@ export class HuntingGameEngine {
       s.spawnTimer -= dt;
       if (s.spawnTimer <= 0) {
         this._spawnAnimal();
-        const baseInterval = s.isBird
-          ? (this.balance.birdMode.spawnIntervalSec || 5.5)
-          : (this.balance.gameplay.spawnIntervalSec || 7.2);
+        const baseInterval = (s.isBird
+          ? (this.balance.birdMode.spawnIntervalSec || 5.0)
+          : (this.balance.gameplay.spawnIntervalSec || 7.2)) * (s.buffs?.spawnIntervalMult || 1.0);
         s.spawnTimer = randRange(baseInterval * 0.85, baseInterval * 1.15);
       }
     }
@@ -1251,9 +1328,9 @@ export class HuntingGameEngine {
         a.birdStateTimer -= dt;
         if (a.birdState === 'landed') {
           a.pose = 'walk';
-          a.gaitPhase += dt * 7.5;
-          a.yaw += a.dir * (a.spec.speedDegPerSec * 0.28) * dt;
-          a.pitch = a.basePitch + Math.abs(Math.sin(a.gaitPhase)) * 1.1;
+          a.altitude = 0;
+          a.gaitPhase += dt * 6.5;
+          a.yaw += a.dir * (a.spec.speedDegPerSec * 0.25) * dt;
           if (a.birdStateTimer <= 0 || a.distance < 65) {
             a.birdState = 'alert';
             a.pose = 'alert';
@@ -1261,7 +1338,7 @@ export class HuntingGameEngine {
           }
         } else if (a.birdState === 'alert') {
           a.pose = 'alert';
-          a.pitch = a.basePitch + 1.2 + Math.sin(a.phase * 4) * 0.45;
+          a.altitude = 0;
           if (a.birdStateTimer <= 0) {
             a.birdState = 'airborne';
             a.pose = 'flee';
@@ -1272,8 +1349,8 @@ export class HuntingGameEngine {
           a.pose = 'flee';
           a.gaitPhase += dt * 16;
           a.yaw += a.dir * a.spec.fleeSpeedDegPerSec * dt;
-          a.pitch = clamp(a.pitch + 9.5 * dt, -2, 22);
-          a.distance += 24 * dt;
+          a.altitude = clamp((a.altitude || 0) + 52 * dt, 0, 165);
+          a.distance += 20 * dt;
           a.fleeTimer -= dt;
           if (a.fleeTimer <= 0 || a.distance > 320) {
             s.animals.splice(i, 1);
@@ -1331,7 +1408,8 @@ export class HuntingGameEngine {
           }
 
           if (a.pose !== 'idle') {
-            a.gaitPhase += dt * 7.2;
+            // Link stride rate directly to travel speed so feet match ground movement
+            a.gaitPhase += dt * Math.max(4.5, a.spec.speedDegPerSec * 0.72);
             a.yaw += a.dir * a.spec.speedDegPerSec * dt;
 
             // Diagonal depth movement (approach/retreat on mountain slope)
@@ -1470,8 +1548,8 @@ export class HuntingGameEngine {
     const s = this.session;
     const W = this.viewW;
     const H = this.viewH;
-    const horizonY = H * 0.54;
-    const fov = s.zoomed ? this.balance.gameplay.zoomFovDeg : this.balance.gameplay.fieldOfViewDeg;
+    const horizonY = this._getHorizonY();
+    const fov = this._getFovDeg();
 
     // 1. Sky & Ground (biome-themed!)
     const theme = s.isBird ? 'day_hills' : (s.map.theme || 'alpine_rock');
@@ -1938,7 +2016,10 @@ export class HuntingGameEngine {
     const { screenX: x, screenY: y, scaleFactor: sc } = proj;
     const isMoving = a.pose === 'walk' || a.pose === 'flee' || a.pose === 'charge';
     const strideAmp = a.pose === 'charge' ? 0.62 : a.pose === 'flee' ? 0.55 : isMoving ? 0.34 : 0.03;
-    const bounceY = isMoving ? -Math.abs(Math.sin(a.gaitPhase)) * (a.pose === 'flee' || a.pose === 'charge' ? 4.5 : 2.2) * sc : Math.sin(a.phase) * 0.7 * sc;
+    // Strictly upward-only bounce above ground anchor (never dips below groundY!)
+    const bounceY = isMoving
+      ? -Math.abs(Math.sin(a.gaitPhase)) * (a.pose === 'flee' || a.pose === 'charge' ? 4.2 : a.birdState === 'landed' ? 3.6 : 1.8) * sc
+      : 0;
     const headNod = isMoving ? Math.sin(a.gaitPhase * 2) * 1.8 * sc : Math.sin(a.phase * 0.7) * 1.2 * sc;
     const legA = Math.sin(a.gaitPhase) * strideAmp;
     const legB = Math.sin(a.gaitPhase + Math.PI) * strideAmp;

@@ -32,7 +32,7 @@
           <span id="hud-cash" class="mono">1,000,000</span>
         </div>
         <button id="btn-open-guide" class="icon-btn" type="button" aria-label="사용법 안내" title="사용법 안내">❓</button>
-        <button id="btn-sound-toggle" class="icon-btn" type="button" aria-label="사운드 토글" title="사운드 켜기/끄기">🔊</button>
+        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="사운드 및 조작 설정" title="사운드·조작 설정">⚙️</button>
       </div>
     </header>
 
@@ -252,10 +252,11 @@
 
       <!-- SCREEN 4: SHOP -->
       <section id="screen-shop" class="screen">
-        <div class="shop-tabs">
+        <div class="shop-tabs four-col">
           <button class="shop-tab active" data-cat="weapons" type="button">총기</button>
-          <button class="shop-tab" data-cat="ammo" type="button">실탄 (100발)</button>
+          <button class="shop-tab" data-cat="ammo" type="button">실탄</button>
           <button class="shop-tab" data-cat="gear" type="button">특수장비</button>
+          <button class="shop-tab" data-cat="consumables" type="button">보조품</button>
         </div>
 
         <!-- Comparison & Detail Card -->
@@ -506,6 +507,47 @@
         <div id="records-stats-grid" class="records-stats-grid mt-12"></div>
         <div id="records-species-grid" class="records-species-grid mt-12"></div>
         <button id="btn-records-close" class="btn btn-accent full mt-16" type="button">확인</button>
+      </div>
+    </div>
+
+    <!-- MODAL: SETTINGS (SFX / BGM / DOUBLE-TAP) -->
+    <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title">⚙️ 사운드 및 조작 설정</h3>
+          <button id="btn-settings-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <div class="settings-group mt-12">
+          <div class="card-row-between">
+            <label for="slider-sfx-vol"><strong>🔊 효과음 (SFX)</strong> <span id="val-sfx-vol" class="mono">85%</span></label>
+            <div class="btn-row">
+              <button id="btn-sfx-mute" class="btn btn-ghost sm" type="button">음소거</button>
+              <button id="btn-sfx-test" class="btn btn-secondary sm" type="button">테스트</button>
+            </div>
+          </div>
+          <input id="slider-sfx-vol" class="full-range mt-8" type="range" min="0" max="100" value="85" />
+        </div>
+
+        <div class="settings-group mt-12">
+          <div class="card-row-between">
+            <label for="slider-bgm-vol"><strong>🎵 배경음/환경음 (BGM)</strong> <span id="val-bgm-vol" class="mono">65%</span></label>
+            <div class="btn-row">
+              <button id="btn-bgm-mute" class="btn btn-ghost sm" type="button">음소거</button>
+              <button id="btn-bgm-test" class="btn btn-secondary sm" type="button">테스트</button>
+            </div>
+          </div>
+          <input id="slider-bgm-vol" class="full-range mt-8" type="range" min="0" max="100" value="65" />
+        </div>
+
+        <div class="settings-group mt-12">
+          <label class="tut-checkbox-row">
+            <input id="chk-double-tap-fire" type="checkbox" checked />
+            <span><strong>캔버스 더블탭 격발</strong> (드래그 조준 후 300ms 이내 두 번 탭하여 발사)</span>
+          </label>
+        </div>
+
+        <button id="btn-settings-close" class="btn btn-accent full mt-16" type="button">저장 및 닫기</button>
       </div>
     </div>
 

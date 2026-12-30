@@ -1,6 +1,7 @@
 // Persistent state management backed by config/balance.json & localStorage
 
 const STORAGE_KEY = 'im_hunter_save_v2';
+const SETTINGS_KEY = 'im_hunter_settings_v1';
 
 export function formatWon(amount, showSign = false) {
   const num = Math.round(amount);
@@ -18,19 +19,49 @@ export class GameState {
     this.balance = balance;
     this.isDemoMode = false;
     this._normalSnapshot = null;
+    this.settings = this._loadSettings();
     this.data = this._createDefaultState();
     this.load();
+  }
+
+  _loadSettings() {
+    const defaults = {
+      sfxVolume: 85,
+      bgmVolume: 65,
+      sfxMuted: false,
+      bgmMuted: false,
+      doubleTapFire: true
+    };
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return defaults;
+      return { ...defaults, ...JSON.parse(raw) };
+    } catch {
+      return defaults;
+    }
+  }
+
+  saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    } catch {}
   }
 
   _createDefaultState() {
     const b = this.balance;
     const defaultWeapon = b.weapons.find((w) => w.defaultOwned) || b.weapons[0];
+    const defaultAir = (b.airRifles || []).find((w) => w.defaultOwned) || b.airRifles?.[0];
     const defaultAmmo = b.ammo[0];
     const defaultChar = b.characters[0];
 
     const ammoStock = {};
     for (const a of b.ammo) {
       ammoStock[a.id] = 0;
+    }
+
+    const consumableStock = {};
+    for (const c of (b.consumables || [])) {
+      consumableStock[c.id] = 0;
     }
 
     return {
@@ -41,12 +72,16 @@ export class GameState {
       cash: b.economy.startingCash,
       ownedWeapons: [defaultWeapon.id],
       equippedWeaponId: defaultWeapon.id,
+      ownedAirRifles: defaultAir ? [defaultAir.id] : [],
+      equippedAirRifleId: defaultAir ? defaultAir.id : 'air_rifle_default',
       ammoStock,
       equippedAmmoId: defaultAmmo.id,
       ownedThermal: [],
       equippedThermalId: null,
       ownedDogs: [],
       equippedDogId: null,
+      consumableStock,
+      activeConsumables: [],
       selectedMapId: b.maps[0].id,
       practiceSpecies: 'boar',
       speciesRatio: { ...b.difficultyDefaults.speciesRatio },
@@ -78,6 +113,15 @@ export class GameState {
           ...defaults.ammoStock,
           ...(parsed.ammoStock || {})
         },
+        consumableStock: {
+          ...defaults.consumableStock,
+          ...(parsed.consumableStock || {})
+        },
+        activeConsumables: Array.isArray(parsed.activeConsumables) ? parsed.activeConsumables : [],
+        ownedAirRifles: Array.isArray(parsed.ownedAirRifles) && parsed.ownedAirRifles.length > 0
+          ? parsed.ownedAirRifles
+          : defaults.ownedAirRifles,
+        equippedAirRifleId: parsed.equippedAirRifleId || defaults.equippedAirRifleId,
         speciesRatio: {
           ...defaults.speciesRatio,
           ...(parsed.speciesRatio || {})
@@ -143,12 +187,16 @@ export class GameState {
       cash: dp.cash ?? 5000000,
       ownedWeapons: this.balance.weapons.map((w) => w.id),
       equippedWeaponId: dp.weaponId || 'beretta',
+      ownedAirRifles: (this.balance.airRifles || []).map((w) => w.id),
+      equippedAirRifleId: dp.airRifleId || 'air_magnum_sniper',
       ammoStock,
       equippedAmmoId: dp.ammoId || 'federal',
       ownedThermal: this.balance.gear.thermal.map((t) => t.id),
       equippedThermalId: dp.thermalId || 'thermal_t3',
       ownedDogs: this.balance.gear.dog.map((d) => d.id),
       equippedDogId: dp.dogId || 'dog_t3',
+      consumableStock: { breath_stabilizer: 3, lure_whistle: 3, recoil_pad: 3 },
+      activeConsumables: [],
       selectedMapId: this.data.selectedMapId,
       practiceSpecies: this.data.practiceSpecies,
       speciesRatio: { ...this.data.speciesRatio }
@@ -169,6 +217,78 @@ export class GameState {
 
   getEquippedWeapon() {
     return this.balance.weapons.find((w) => w.id === this.data.equippedWeaponId) || this.balance.weapons[0];
+  }
+
+  getEquippedAirRifle() {
+    const list = this.balance.airRifles || [];
+    return list.find((w) => w.id === this.data.equippedAirRifleId) || list[0];
+  }
+
+  hasAirRifle(id) {
+    return (this.data.ownedAirRifles || []).includes(id);
+  }
+
+  buyAirRifle(id) {
+    const item = (this.balance.airRifles || []).find((w) => w.id === id);
+    if (!item || this.hasAirRifle(id)) return false;
+    if (!this.spendCash(item.price)) return false;
+    this.data.ownedAirRifles.push(id);
+    this.data.equippedAirRifleId = id;
+    this.save();
+    return true;
+  }
+
+  equipAirRifle(id) {
+    if (!this.hasAirRifle(id)) return false;
+    this.data.equippedAirRifleId = id;
+    this.save();
+    return true;
+  }
+
+  getConsumableCount(id) {
+    return this.data.consumableStock?.[id] || 0;
+  }
+
+  buyConsumable(id) {
+    const item = (this.balance.consumables || []).find((c) => c.id === id);
+    if (!item) return false;
+    if (!this.spendCash(item.price)) return false;
+    this.data.consumableStock[id] = (this.data.consumableStock[id] || 0) + 1;
+    if (!this.data.activeConsumables.includes(id)) {
+      this.data.activeConsumables.push(id);
+    }
+    this.save();
+    return true;
+  }
+
+  toggleConsumable(id) {
+    if (this.getConsumableCount(id) <= 0) return false;
+    const idx = this.data.activeConsumables.indexOf(id);
+    if (idx >= 0) {
+      this.data.activeConsumables.splice(idx, 1);
+    } else {
+      this.data.activeConsumables.push(id);
+    }
+    this.save();
+    return true;
+  }
+
+  consumeActiveConsumablesForSortie() {
+    const used = [];
+    const remainingActive = [];
+    for (const id of this.data.activeConsumables) {
+      if ((this.data.consumableStock[id] || 0) > 0) {
+        this.data.consumableStock[id] -= 1;
+        const item = (this.balance.consumables || []).find((c) => c.id === id);
+        if (item) used.push(item);
+        if (this.data.consumableStock[id] > 0) {
+          remainingActive.push(id);
+        }
+      }
+    }
+    this.data.activeConsumables = remainingActive;
+    this.save();
+    return used;
   }
 
   getEquippedAmmo() {

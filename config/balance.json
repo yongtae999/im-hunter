@@ -2,7 +2,7 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "1.8.0",
+    "version": "2.0.0",
     "currencyUnit": "원"
   },
   "economy": {
@@ -20,6 +20,7 @@
     "playerName": "시연 대원 (DEMO)",
     "cash": 5000000,
     "weaponId": "beretta",
+    "airRifleId": "air_magnum_sniper",
     "ammoId": "federal",
     "ammoCount": 500,
     "thermalId": "thermal_t3",
@@ -73,6 +74,8 @@
       "price": 0,
       "defaultOwned": true,
       "magSize": 5,
+      "pro": "기본 지급·균형 잡힌 입문용",
+      "con": "느린 재장전(2.45초)·반동 큼",
       "description": "기본 지급되는 견고한 범용 수렵용 샷건. 균형 잡힌 기본 성능을 제공합니다.",
       "stats": {
         "recoilControl": 55,
@@ -80,8 +83,8 @@
         "aimStability": 60
       },
       "gameplay": {
-        "recoilKickPx": 48,
-        "recoilRecoveryRate": 3.4,
+        "recoilKickPx": 46,
+        "recoilRecoveryRate": 3.5,
         "reloadDurationSec": 2.45,
         "swayAmplitudePx": 7.5,
         "swayFrequencyHz": 0.72,
@@ -95,19 +98,69 @@
       "price": 1000000,
       "defaultOwned": false,
       "magSize": 6,
-      "description": "우수한 반동 제어와 빠른 재장전 속도를 갖춘 중급 반자동 산탄총.",
+      "pro": "빠른 재장전(1.65초)·기민한 연사",
+      "con": "동급 브라우닝 대비 조준 흔들림 큼",
+      "description": "우수한 연사 템포와 빠른 재장전 속도를 갖춘 기동형 반자동 산탄총.",
       "stats": {
         "recoilControl": 78,
-        "reloadSpeed": 80,
-        "aimStability": 78
+        "reloadSpeed": 82,
+        "aimStability": 76
       },
       "gameplay": {
         "recoilKickPx": 28,
         "recoilRecoveryRate": 5.0,
         "reloadDurationSec": 1.65,
-        "swayAmplitudePx": 4.8,
+        "swayAmplitudePx": 5.0,
         "swayFrequencyHz": 0.62,
-        "fireCooldownSec": 0.48
+        "fireCooldownSec": 0.44
+      }
+    },
+    {
+      "id": "browning",
+      "name": "브라우닝",
+      "fullName": "브라우닝 맥서스 정밀형",
+      "price": 1100000,
+      "defaultOwned": false,
+      "magSize": 5,
+      "pro": "뛰어난 조준안정(86)·저반동(84)",
+      "con": "탄창 5발·장전 속도 느림(2.05초)",
+      "description": "베넬리 동급 가격대의 정밀 사격 특화 엽총. 묵직한 안정감으로 원거리 명중에 유리합니다.",
+      "stats": {
+        "recoilControl": 84,
+        "reloadSpeed": 68,
+        "aimStability": 86
+      },
+      "gameplay": {
+        "recoilKickPx": 22,
+        "recoilRecoveryRate": 5.6,
+        "reloadDurationSec": 2.05,
+        "swayAmplitudePx": 3.4,
+        "swayFrequencyHz": 0.56,
+        "fireCooldownSec": 0.55
+      }
+    },
+    {
+      "id": "winchester",
+      "name": "윈체스터",
+      "fullName": "윈체스터 SX4 속사형",
+      "price": 1900000,
+      "defaultOwned": false,
+      "magSize": 8,
+      "pro": "8발 대용량·초고속 장전(1.05초)·속사",
+      "con": "베레타 대비 반동·흔들림 다소 큼",
+      "description": "베레타 동급의 초고속 연사·장전 특화 엽총. 멧돼지 돌진 대응에 강력합니다.",
+      "stats": {
+        "recoilControl": 82,
+        "reloadSpeed": 96,
+        "aimStability": 82
+      },
+      "gameplay": {
+        "recoilKickPx": 24,
+        "recoilRecoveryRate": 5.8,
+        "reloadDurationSec": 1.05,
+        "swayAmplitudePx": 4.2,
+        "swayFrequencyHz": 0.6,
+        "fireCooldownSec": 0.3
       }
     },
     {
@@ -117,7 +170,9 @@
       "price": 2000000,
       "defaultOwned": false,
       "magSize": 7,
-      "description": "최상급 반동 억제와 정밀 조준 안정감을 자랑하는 프로 구제용 총기.",
+      "pro": "최상급 반동제어(92)·정밀 안정감(94)",
+      "con": "최고가·윈체스터 대비 장전 소폭 느림",
+      "description": "최상급 반동 억제와 정밀 조준 안정감을 자랑하는 프로 구제용 엽총.",
       "stats": {
         "recoilControl": 92,
         "reloadSpeed": 90,
@@ -133,13 +188,101 @@
       }
     }
   ],
+  "airRifles": [
+    {
+      "id": "air_rifle_default",
+      "name": "기본 공기총",
+      "fullName": "기본 지급 4.5mm 공기총",
+      "price": 0,
+      "defaultOwned": true,
+      "magSize": 8,
+      "startingPellets": 40,
+      "pelletUnitCost": 0,
+      "pro": "무료 기본 지급·균형 잡힌 주간 조류용",
+      "con": "장거리 화력·탄창 용량 평범",
+      "description": "주간 조류 포획 모드에 기본 지급되는 4.5mm 표준 공기총입니다.",
+      "stats": {
+        "recoilControl": 88,
+        "reloadSpeed": 85,
+        "aimStability": 90
+      },
+      "gameplay": {
+        "recoilKickPx": 10,
+        "recoilRecoveryRate": 7.5,
+        "reloadDurationSec": 1.25,
+        "swayAmplitudePx": 2.8,
+        "swayFrequencyHz": 0.55,
+        "fireCooldownSec": 0.32,
+        "damageBonus": 0,
+        "aimAssistBonus": 0
+      }
+    },
+    {
+      "id": "air_pcp_rapid",
+      "name": "PCP 연사총",
+      "fullName": "PCP 12발 속사 공기총",
+      "price": 450000,
+      "defaultOwned": false,
+      "magSize": 12,
+      "startingPellets": 60,
+      "pelletUnitCost": 0,
+      "pro": "12발 대용량·초고속 연사·넓은 에임 보정",
+      "con": "원거리 저지력 소폭 약함",
+      "description": "이륙하는 까치와 수꿩을 연속 사격으로 제압하는 경량 PCP 공기총.",
+      "stats": {
+        "recoilControl": 94,
+        "reloadSpeed": 95,
+        "aimStability": 88
+      },
+      "gameplay": {
+        "recoilKickPx": 7,
+        "recoilRecoveryRate": 8.5,
+        "reloadDurationSec": 1.0,
+        "swayAmplitudePx": 3.0,
+        "swayFrequencyHz": 0.56,
+        "fireCooldownSec": 0.21,
+        "damageBonus": -5,
+        "aimAssistBonus": 0.25
+      }
+    },
+    {
+      "id": "air_magnum_sniper",
+      "name": "매그넘 정밀총",
+      "fullName": "5.5mm 매그넘 정밀 공기총",
+      "price": 550000,
+      "defaultOwned": false,
+      "magSize": 6,
+      "startingPellets": 48,
+      "pelletUnitCost": 0,
+      "pro": "극저 흔들림(98)·고위력 원샷 제압",
+      "con": "탄창 6발·재장전 다소 느림(1.6초)",
+      "description": "압도적 안정감과 5.5mm 고위력으로 착지·경계 조류를 단발 제압합니다.",
+      "stats": {
+        "recoilControl": 86,
+        "reloadSpeed": 74,
+        "aimStability": 98
+      },
+      "gameplay": {
+        "recoilKickPx": 13,
+        "recoilRecoveryRate": 7.0,
+        "reloadDurationSec": 1.6,
+        "swayAmplitudePx": 1.4,
+        "swayFrequencyHz": 0.45,
+        "fireCooldownSec": 0.42,
+        "damageBonus": 20,
+        "aimAssistBonus": 0.1
+      }
+    }
+  ],
   "ammo": [
     {
       "id": "poongsan",
       "name": "풍산",
-      "fullName": "풍산 실탄 (100발)",
+      "fullName": "풍산 표준 실탄 (100발)",
       "packSize": 100,
       "price": 300000,
+      "pro": "최저 단가(3,000원/발)·근중거리 가성비",
+      "con": "짧은 사거리(120m)·중거리 위력 감소",
       "description": "가성비가 뛰어난 국산 표준 실탄. 근중거리 대응에 적합합니다.",
       "stats": {
         "effectiveRange": 60,
@@ -150,15 +293,65 @@
       "gameplay": {
         "baseDamage": 65,
         "velocityMps": 390,
-        "hitBonus": 0.0
+        "hitBonus": 0.0,
+        "recoilMult": 1.0,
+        "hitRadiusMult": 1.0
+      }
+    },
+    {
+      "id": "spread_birdshot",
+      "name": "확산 버드샷",
+      "fullName": "확산 버드샷 (100발)",
+      "packSize": 100,
+      "price": 350000,
+      "pro": "넓은 산탄 판정(+35% 명중 범위)",
+      "con": "짧은 사거리(105m)·멧돼지 저지력 약함",
+      "description": "넓게 퍼지는 산탄으로 빠르게 이동하는 소형·중형 표적 명중률이 뛰어납니다.",
+      "stats": {
+        "effectiveRange": 52,
+        "effectiveRangeMeters": 105,
+        "stoppingPower": 58,
+        "muzzleVelocity": 78
+      },
+      "gameplay": {
+        "baseDamage": 58,
+        "velocityMps": 450,
+        "hitBonus": 0.12,
+        "recoilMult": 0.9,
+        "hitRadiusMult": 1.35
+      }
+    },
+    {
+      "id": "low_recoil_buck",
+      "name": "저반동 벅샷",
+      "fullName": "저반동 벅샷 (100발)",
+      "packSize": 100,
+      "price": 450000,
+      "pro": "반동 28% 감소·안정적 연속 사격",
+      "con": "135m 초과 장거리 위력 저하",
+      "description": "화약량을 정밀 조율해 반동을 크게 줄이고 근중거리 속사 명중률을 높인 실탄.",
+      "stats": {
+        "effectiveRange": 68,
+        "effectiveRangeMeters": 135,
+        "stoppingPower": 74,
+        "muzzleVelocity": 75
+      },
+      "gameplay": {
+        "baseDamage": 76,
+        "velocityMps": 440,
+        "hitBonus": 0.08,
+        "recoilMult": 0.72,
+        "hitRadiusMult": 1.18
       }
     },
     {
       "id": "remington_ammo",
       "name": "레밍턴",
-      "fullName": "레밍턴 실탄 (100발)",
+      "fullName": "레밍턴 밸런스 실탄 (100발)",
       "packSize": 100,
       "price": 500000,
+      "pro": "균형 잡힌 중장거리(170m)·탄속 82",
+      "con": "특화 탄종 대비 개성 약함",
       "description": "넓어진 유효 살상범위와 탄속으로 야간 중장거리 포획률을 높여줍니다.",
       "stats": {
         "effectiveRange": 80,
@@ -169,7 +362,32 @@
       "gameplay": {
         "baseDamage": 85,
         "velocityMps": 480,
-        "hitBonus": 0.08
+        "hitBonus": 0.08,
+        "recoilMult": 1.0,
+        "hitRadiusMult": 1.0
+      }
+    },
+    {
+      "id": "heavy_slug",
+      "name": "고중량 슬러그",
+      "fullName": "고중량 슬러그탄 (100발)",
+      "packSize": 100,
+      "price": 650000,
+      "pro": "최강 저지력(100)·대형 멧돼지 1발 제압",
+      "con": "강한 반동(+28%)·정밀 조준 요구",
+      "description": "단일 고중량 탄두로 대형 멧돼지를 단발 제압하지만 반동이 큽니다.",
+      "stats": {
+        "effectiveRange": 92,
+        "effectiveRangeMeters": 210,
+        "stoppingPower": 100,
+        "muzzleVelocity": 84
+      },
+      "gameplay": {
+        "baseDamage": 145,
+        "velocityMps": 505,
+        "hitBonus": 0.05,
+        "recoilMult": 1.28,
+        "hitRadiusMult": 0.92
       }
     },
     {
@@ -178,6 +396,8 @@
       "fullName": "페더럴 프리미엄 (100발)",
       "packSize": 100,
       "price": 700000,
+      "pro": "최장 유효사거리(220m)·최고 탄속(95)",
+      "con": "최고 단가(7,000원/발)",
       "description": "최고 수준의 유효 사거리(220m), 저지력, 탄속을 제공하는 최상위 실탄.",
       "stats": {
         "effectiveRange": 95,
@@ -188,7 +408,9 @@
       "gameplay": {
         "baseDamage": 115,
         "velocityMps": 560,
-        "hitBonus": 0.15
+        "hitBonus": 0.15,
+        "recoilMult": 0.95,
+        "hitRadiusMult": 1.05
       }
     }
   ],
@@ -202,7 +424,10 @@
         "price": 600000,
         "icon": "🔭",
         "rangeMeters": 350,
+        "fovBonusDeg": 0,
         "maskMode": "monocular",
+        "pro": "저렴한 입문 비용·350m 중앙 열화상",
+        "con": "원형 마스크 시야 제한",
         "stats": {
           "rangeScore": 35,
           "clarityScore": 52,
@@ -212,21 +437,44 @@
         "description": "입문용 야간 열화상 단안경. 조준 중앙의 원형 시야 내부를 열화상으로 투시합니다."
       },
       {
+        "id": "thermal_t2_wide",
+        "tier": 2,
+        "name": "광각 근접 열화상",
+        "category": "thermal",
+        "price": 1700000,
+        "icon": "👁️",
+        "rangeMeters": 480,
+        "fovBonusDeg": 12,
+        "maskMode": "full_trail",
+        "pro": "넓은 광각 시야(+12°)·근접 추적·돌진 대응 최적",
+        "con": "중급 스코프 대비 탐지거리 짧음(480m)",
+        "stats": {
+          "rangeScore": 48,
+          "clarityScore": 84,
+          "tacticalAssist": 76
+        },
+        "effectLabel": "탐지 480m · 광각(+12°) 전 화면 + 이동 궤적",
+        "description": "넓은 좌우 시야각으로 근중거리 이동 개체와 돌진 멧돼지를 빠르게 포착합니다."
+      },
+      {
         "id": "thermal_t2",
         "tier": 2,
-        "name": "중급형 스코프",
+        "name": "중급형 망원 스코프",
         "category": "thermal",
         "price": 1800000,
         "icon": "🌡️",
         "rangeMeters": 650,
+        "fovBonusDeg": 0,
         "maskMode": "full_trail",
+        "pro": "650m 중장거리 전 화면 열화상 + 궤적",
+        "con": "광각형 대비 좌우 시야각 좁음",
         "stats": {
           "rangeScore": 65,
           "clarityScore": 78,
           "tacticalAssist": 70
         },
         "effectLabel": "탐지 650m · 전체 화면 열화상 + 이동 궤적 잔상",
-        "description": "전 화면 열화상 투시와 목표물 이동 궤적 잔상을 표시해 야간 추적력을 대폭 높입니다."
+        "description": "전 화면 열화상 투시와 목표물 이동 궤적 잔상을 표시해 야간 중장거리 추적에 유리합니다."
       },
       {
         "id": "thermal_t3",
@@ -236,7 +484,10 @@
         "price": 4500000,
         "icon": "🔥",
         "rangeMeters": 1000,
+        "fovBonusDeg": 4,
         "maskMode": "tactical_id",
+        "pro": "최장 1,000m 망원·고대비 실루엣 강조",
+        "con": "최고가 장비(4,500,000원)",
         "stats": {
           "rangeScore": 100,
           "clarityScore": 98,
@@ -255,7 +506,10 @@
         "price": 500000,
         "icon": "🐕",
         "pingIntervalSec": 9,
+        "chargeExtraSec": 0,
         "features": ["direction_ping"],
+        "pro": "저렴한 영입 비용·핑 9초 단축",
+        "con": "방위각·경고 짖음 미지원",
         "stats": {
           "pingSpeedScore": 45,
           "trackingScore": 50,
@@ -267,19 +521,42 @@
       {
         "id": "dog_t2",
         "tier": 2,
-        "name": "추적견",
+        "name": "추적견 (빠른 핑형)",
         "category": "dog",
         "price": 1500000,
         "icon": "🐕‍🦺",
         "pingIntervalSec": 6,
+        "chargeExtraSec": 0,
         "features": ["direction_ping", "azimuth", "approach_bark"],
+        "pro": "6초 빠른 핑·방위각 표시 + 접근 짖음",
+        "con": "돌진 조기 경보·제압 시간 보너스 없음",
         "stats": {
-          "pingSpeedScore": 75,
-          "trackingScore": 78,
-          "alertScore": 75
+          "pingSpeedScore": 78,
+          "trackingScore": 80,
+          "alertScore": 70
         },
         "effectLabel": "핑 주기 6초 · 방위각 표시 + 접근 짖음 경고",
-        "description": "목표물 방위각을 HUD에 표시하고 개체가 근접하면 경고 짖음으로 위험을 알립니다."
+        "description": "빠른 6초 핑과 방위각 표시로 개체 위치를 신속하게 추적합니다."
+      },
+      {
+        "id": "dog_t2_guard",
+        "tier": 2,
+        "name": "경계견 (돌진 경보형)",
+        "category": "dog",
+        "price": 1600000,
+        "icon": "🛡️",
+        "pingIntervalSec": 8,
+        "chargeExtraSec": 0.9,
+        "features": ["direction_ping", "azimuth", "approach_bark", "charge_alert"],
+        "pro": "돌진 조기 경보 + 제압 여유(+0.9초)",
+        "con": "추적견 대비 핑 주기 느림(8초)",
+        "stats": {
+          "pingSpeedScore": 58,
+          "trackingScore": 72,
+          "alertScore": 94
+        },
+        "effectLabel": "핑 주기 8초 · 돌진 조기 경보 + 제압 여유 +0.9초",
+        "description": "멧돼지 돌진을 조기에 포착해 제압 제한 시간을 늘려주는 안전 특화 수렵견."
       },
       {
         "id": "dog_t3",
@@ -289,7 +566,10 @@
         "price": 3500000,
         "icon": "🐺",
         "pingIntervalSec": 4,
+        "chargeExtraSec": 0.6,
         "features": ["direction_ping", "azimuth", "approach_bark", "continuous_track", "charge_alert"],
+        "pro": "4초 초고속 핑·연속 추적·돌진 경보",
+        "con": "최고가 동행 비용(3,500,000원)",
         "stats": {
           "pingSpeedScore": 98,
           "trackingScore": 98,
@@ -300,6 +580,41 @@
       }
     ]
   },
+  "consumables": [
+    {
+      "id": "breath_stabilizer",
+      "name": "호흡 안정제",
+      "icon": "💊",
+      "price": 40000,
+      "pro": "출동 중 조준 흔들림 45% 감소",
+      "con": "출동 1회당 1개 소모",
+      "effectLabel": "스웨이 -45% (1회 출동)",
+      "description": "심박과 호흡을 진정시켜 장거리 조준 흔들림을 크게 줄여줍니다.",
+      "gameplay": { "swayMult": 0.55 }
+    },
+    {
+      "id": "lure_whistle",
+      "name": "유인 호각",
+      "icon": "📯",
+      "price": 50000,
+      "pro": "출현 간격 -30% · 근접 도주 확률 -25%",
+      "con": "출동 1회당 1개 소모 · 근접 주의",
+      "effectLabel": "표적 유인 + 도주 억제 (1회 출동)",
+      "description": "야생동물 유인음으로 개체 조우 빈도를 높이고 접근 시 도주를 완화합니다.",
+      "gameplay": { "spawnIntervalMult": 0.7, "fleeMult": 0.75 }
+    },
+    {
+      "id": "recoil_pad",
+      "name": "개머리판 패드",
+      "icon": "🧰",
+      "price": 35000,
+      "pro": "총기 반동 30% 완화 · 속사 안정",
+      "con": "출동 1회당 1개 소모",
+      "effectLabel": "반동 -30% (1회 출동)",
+      "description": "충격 흡수 패드로 고중량 슬러그·연사 시 반동 튐을 크게 줄여줍니다.",
+      "gameplay": { "recoilMult": 0.7 }
+    }
+  ],
   "birdMode": {
     "name": "주간 조류 포획 (공기총)",
     "durationSec": 75,
@@ -310,27 +625,6 @@
     "aimAssistRadiusMult": 1.65,
     "landedDurationSec": [7.5, 12.5],
     "alertDurationSec": 2.6,
-    "airRifle": {
-      "id": "air_rifle_default",
-      "name": "기본 공기총",
-      "fullName": "기본 지급 4.5mm 공기총",
-      "magSize": 8,
-      "startingPellets": 40,
-      "pelletUnitCost": 0,
-      "stats": {
-        "recoilControl": 88,
-        "reloadSpeed": 85,
-        "aimStability": 92
-      },
-      "gameplay": {
-        "recoilKickPx": 10,
-        "recoilRecoveryRate": 7.5,
-        "reloadDurationSec": 1.25,
-        "swayAmplitudePx": 2.8,
-        "swayFrequencyHz": 0.55,
-        "fireCooldownSec": 0.32
-      }
-    },
     "airPellet": {
       "id": "air_pellet",
       "name": "공기총 납탄",
@@ -345,7 +639,9 @@
       "gameplay": {
         "baseDamage": 50,
         "velocityMps": 510,
-        "hitBonus": 0.14
+        "hitBonus": 0.14,
+        "recoilMult": 1.0,
+        "hitRadiusMult": 1.0
       }
     },
     "speciesWeights": {
@@ -366,6 +662,7 @@
       "fine": 0,
       "hp": 140,
       "baseHitRadius": 36,
+      "footOffset": 22,
       "speedDegPerSec": 7.0,
       "fleeSpeedDegPerSec": 20.0,
       "baseFleeChance": 0.22,
@@ -392,6 +689,7 @@
       "fine": 0,
       "hp": 75,
       "baseHitRadius": 26,
+      "footOffset": 20,
       "speedDegPerSec": 10.0,
       "fleeSpeedDegPerSec": 26.0,
       "baseFleeChance": 0.34,
@@ -415,6 +713,7 @@
       "fine": 0,
       "hp": 35,
       "baseHitRadius": 27,
+      "footOffset": 10,
       "speedDegPerSec": 12.5,
       "fleeSpeedDegPerSec": 22.0,
       "baseFleeChance": 0.24,
@@ -439,6 +738,7 @@
       "fine": 0,
       "hp": 45,
       "baseHitRadius": 35,
+      "footOffset": 14,
       "speedDegPerSec": 9.5,
       "fleeSpeedDegPerSec": 20.0,
       "baseFleeChance": 0.28,
@@ -463,6 +763,7 @@
       "fine": 1000000,
       "hp": 80,
       "baseHitRadius": 32,
+      "footOffset": 30,
       "speedDegPerSec": 9.5,
       "fleeSpeedDegPerSec": 25.0,
       "baseFleeChance": 0.32,
@@ -486,6 +787,7 @@
       "fine": 1000000,
       "hp": 60,
       "baseHitRadius": 22,
+      "footOffset": 19,
       "speedDegPerSec": 6.5,
       "fleeSpeedDegPerSec": 18.0,
       "baseFleeChance": 0.28,
@@ -509,6 +811,7 @@
       "fine": 1000000,
       "hp": 50,
       "baseHitRadius": 19,
+      "footOffset": 18,
       "speedDegPerSec": 13.0,
       "fleeSpeedDegPerSec": 28.0,
       "baseFleeChance": 0.36,

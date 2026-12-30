@@ -1,37 +1,72 @@
 // Dynamic Web Audio API sound engine for I'M HUNTER
-// - Distinct acoustic profiles for 3 firearms + air rifle with mountain echo
-// - Distance-attenuated bush rustle, hit confirmation, boar charge alarm, protected capture klaxon, heartbeat
-// - iOS Safari first-touch unlock + Master DynamicsCompressor + polyphony voice cap to prevent clipping/lag
+// - Separate SFX and BGM/Ambience buses routed through Master DynamicsCompressor
+// - Punchy 3-layer gunshots (low punch + crack noise + mountain echo) tuned for mobile/iPhone speakers
+// - Mode-specific procedural ambience (night wind/crickets/tension drone vs daytime breeze/birds)
+// - iOS Safari first-touch unlock + polyphony limiter
 
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.masterBus = null;
-    this.muted = false;
+    this.sfxBus = null;
+    this.bgmBus = null;
     this._unlocked = false;
     this._activeVoices = 0;
-    this._maxVoices = 10;
+    this._maxVoices = 12;
+
+    this.sfxVolume = 0.85;
+    this.bgmVolume = 0.65;
+    this.sfxMuted = false;
+    this.bgmMuted = false;
+
+    this._ambienceMode = null;
+    this._ambienceNodes = [];
+    this._ambienceInterval = null;
+
     this._bindSafariUnlock();
+  }
+
+  applySettings({ sfxVolume, bgmVolume, sfxMuted, bgmMuted }) {
+    if (typeof sfxVolume === 'number') this.sfxVolume = Math.max(0, Math.min(1, sfxVolume / 100));
+    if (typeof bgmVolume === 'number') this.bgmVolume = Math.max(0, Math.min(1, bgmVolume / 100));
+    if (typeof sfxMuted === 'boolean') this.sfxMuted = sfxMuted;
+    if (typeof bgmMuted === 'boolean') this.bgmMuted = bgmMuted;
+    this._syncBusGains();
+  }
+
+  _syncBusGains() {
+    if (!this.ctx || !this.sfxBus || !this.bgmBus) return;
+    const now = this.ctx.currentTime;
+    const sfxVal = this.sfxMuted ? 0 : this.sfxVolume * 1.25;
+    const bgmVal = this.bgmMuted ? 0 : this.bgmVolume * 0.55;
+    this.sfxBus.gain.setTargetAtTime(sfxVal, now, 0.03);
+    this.bgmBus.gain.setTargetAtTime(bgmVal, now, 0.06);
   }
 
   _initGraph(ctx) {
     if (this.masterBus) return this.masterBus;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.setValueAtTime(-14, ctx.currentTime);
-    comp.knee.setValueAtTime(18, ctx.currentTime);
-    comp.ratio.setValueAtTime(6, ctx.currentTime);
-    comp.attack.setValueAtTime(0.004, ctx.currentTime);
-    comp.release.setValueAtTime(0.18, ctx.currentTime);
+    comp.threshold.setValueAtTime(-12, ctx.currentTime);
+    comp.knee.setValueAtTime(16, ctx.currentTime);
+    comp.ratio.setValueAtTime(5, ctx.currentTime);
+    comp.attack.setValueAtTime(0.003, ctx.currentTime);
+    comp.release.setValueAtTime(0.16, ctx.currentTime);
 
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.9, ctx.currentTime);
+    masterGain.gain.setValueAtTime(1.05, ctx.currentTime);
 
+    this.sfxBus = ctx.createGain();
+    this.bgmBus = ctx.createGain();
+
+    this.sfxBus.connect(comp);
+    this.bgmBus.connect(comp);
     comp.connect(masterGain).connect(ctx.destination);
+
     this.masterBus = comp;
+    this._syncBusGains();
     return this.masterBus;
   }
 
-  // iOS Safari requires AudioContext creation/resume inside a direct user touch/click gesture
   _bindSafariUnlock() {
     if (typeof window === 'undefined') return;
     const unlock = () => {
@@ -50,6 +85,11 @@ class SoundEngine {
         src.connect(this.masterBus);
         src.start(0);
         this._unlocked = true;
+        if (this._ambienceMode) {
+          const pendingMode = this._ambienceMode;
+          this._ambienceMode = null;
+          this.startAmbience(pendingMode);
+        }
       } catch {
         // Retry on next gesture
       }
@@ -60,7 +100,6 @@ class SoundEngine {
   }
 
   _ensureContext() {
-    if (this.muted) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
@@ -71,6 +110,10 @@ class SoundEngine {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  _canPlaySfx() {
+    return !this.sfxMuted && this.sfxVolume > 0.005;
   }
 
   _reserveVoice(durationSec, priority = false) {
@@ -84,12 +127,7 @@ class SoundEngine {
 
   _distAttenuation(distanceMeters = 100) {
     const d = Math.max(20, Math.min(800, distanceMeters));
-    return Math.max(0.18, Math.min(1.0, 1.0 - (d - 40) / 520));
-  }
-
-  toggleMute() {
-    this.muted = !this.muted;
-    return this.muted;
+    return Math.max(0.24, Math.min(1.0, 1.0 - (d - 40) / 520));
   }
 
   _createNoiseBuffer(ctx, durationSec, decayPower = 2.2) {
@@ -102,121 +140,267 @@ class SoundEngine {
     return buffer;
   }
 
+  // --- BGM & Mode Ambience ---
+  startAmbience(mode = 'night') {
+    if (this._ambienceMode === mode && this._ambienceNodes.length > 0) return;
+    this.stopAmbience();
+    this._ambienceMode = mode;
+
+    if (!this._unlocked && !this.ctx) return; // Will auto-start on first user touch
+    const ctx = this._ensureContext();
+    if (!ctx || !this.bgmBus) return;
+    const now = ctx.currentTime;
+
+    // Continuous filtered wind bed (looped 3s noise buffer)
+    const windBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const wData = windBuf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < wData.length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      wData[i] = last * 2.8;
+    }
+
+    const windSrc = ctx.createBufferSource();
+    windSrc.buffer = windBuf;
+    windSrc.loop = true;
+
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.setValueAtTime(mode === 'night' ? 280 : 480, now);
+    windFilter.Q.setValueAtTime(1.2, now);
+
+    const windGain = ctx.createGain();
+    windGain.gain.setValueAtTime(mode === 'night' ? 0.24 : 0.16, now);
+
+    windSrc.connect(windFilter).connect(windGain).connect(this.bgmBus);
+    windSrc.start(now);
+    this._ambienceNodes.push(windSrc);
+
+    if (mode === 'night') {
+      // Low eerie night tension drone (55Hz + 82.4Hz subtle harmonic)
+      [55, 82.4].forEach((freq, idx) => {
+        const drone = ctx.createOscillator();
+        const dg = ctx.createGain();
+        drone.type = idx === 0 ? 'sine' : 'triangle';
+        drone.frequency.setValueAtTime(freq, now);
+        dg.gain.setValueAtTime(idx === 0 ? 0.14 : 0.05, now);
+        drone.connect(dg).connect(this.bgmBus);
+        drone.start(now);
+        this._ambienceNodes.push(drone);
+      });
+
+      // Periodic night cricket chirps
+      this._ambienceInterval = setInterval(() => {
+        if (this.bgmMuted || this.bgmVolume <= 0.01 || !this.ctx || this.ctx.state !== 'running') return;
+        const t = this.ctx.currentTime;
+        [0, 0.09, 0.18].forEach((off) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(4100 + Math.random() * 260, t + off);
+          g.gain.setValueAtTime(0.025, t + off);
+          g.gain.exponentialRampToValueAtTime(0.0005, t + off + 0.055);
+          osc.connect(g).connect(this.bgmBus);
+          osc.start(t + off);
+          osc.stop(t + off + 0.06);
+        });
+      }, 3600);
+    } else if (mode === 'day') {
+      // Light daytime warm pad + periodic distant bird chirps
+      const pad = ctx.createOscillator();
+      const pg = ctx.createGain();
+      pad.type = 'sine';
+      pad.frequency.setValueAtTime(196, now);
+      pg.gain.setValueAtTime(0.05, now);
+      pad.connect(pg).connect(this.bgmBus);
+      pad.start(now);
+      this._ambienceNodes.push(pad);
+
+      this._ambienceInterval = setInterval(() => {
+        if (this.bgmMuted || this.bgmVolume <= 0.01 || !this.ctx || this.ctx.state !== 'running') return;
+        const t = this.ctx.currentTime;
+        const baseF = 2400 + Math.random() * 900;
+        [0, 0.14].forEach((off, idx) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(baseF, t + off);
+          osc.frequency.exponentialRampToValueAtTime(baseF * (idx === 0 ? 1.28 : 0.85), t + off + 0.09);
+          g.gain.setValueAtTime(0.04, t + off);
+          g.gain.exponentialRampToValueAtTime(0.0008, t + off + 0.1);
+          osc.connect(g).connect(this.bgmBus);
+          osc.start(t + off);
+          osc.stop(t + off + 0.11);
+        });
+      }, 2800);
+    }
+  }
+
+  stopAmbience() {
+    if (this._ambienceInterval) {
+      clearInterval(this._ambienceInterval);
+      this._ambienceInterval = null;
+    }
+    this._ambienceNodes.forEach((n) => {
+      try { n.stop(); } catch {}
+    });
+    this._ambienceNodes = [];
+    this._ambienceMode = null;
+  }
+
+  playTestSfx() {
+    this.playShot('benelli');
+  }
+
+  playTestBgm() {
+    const ctx = this._ensureContext();
+    if (!ctx || !this.bgmBus || this.bgmMuted || this.bgmVolume <= 0.01) return;
+    const now = ctx.currentTime;
+    [220, 277.18, 329.63].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.08);
+      g.gain.setValueAtTime(0.14, now + i * 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
+      osc.connect(g).connect(this.bgmBus);
+      osc.start(now + i * 0.08);
+      osc.stop(now + i * 0.08 + 0.36);
+    });
+  }
+
+  // --- SFX ---
   playClick() {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.06)) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(620, now);
-    osc.frequency.exponentialRampToValueAtTime(340, now + 0.045);
-    gain.gain.setValueAtTime(0.08, now);
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(360, now + 0.045);
+    gain.gain.setValueAtTime(0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-    osc.connect(gain).connect(this.masterBus);
+    osc.connect(gain).connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.055);
   }
 
-  // Distinct acoustic profiles for Air Rifle, Remington, Benelli, Beretta + mountain echo
+  // Rich 3-layer gunshot (low punch + mid/high crack + mountain valley echo)
   playShot(weaponId = 'remington') {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
-    if (!ctx || !this._reserveVoice(0.85, true)) return;
+    if (!ctx || !this._reserveVoice(0.9, true)) return;
     const now = ctx.currentTime;
 
-    if (weaponId === 'air_rifle_default') {
-      // Crisp pneumatic air rifle snap + light piston spring
+    if (weaponId.startsWith('air_')) {
+      const isMagnum = weaponId === 'air_magnum_sniper';
       const snap = ctx.createBufferSource();
-      snap.buffer = this._createNoiseBuffer(ctx, 0.085, 3.2);
+      snap.buffer = this._createNoiseBuffer(ctx, isMagnum ? 0.12 : 0.085, 2.8);
       const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.setValueAtTime(1600, now);
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(isMagnum ? 1350 : 1850, now);
       const sg = ctx.createGain();
-      sg.gain.setValueAtTime(0.24, now);
-      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-      snap.connect(hp).connect(sg).connect(this.masterBus);
+      sg.gain.setValueAtTime(isMagnum ? 0.36 : 0.28, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + (isMagnum ? 0.12 : 0.085));
+      snap.connect(hp).connect(sg).connect(this.sfxBus);
       snap.start(now);
 
       const spring = ctx.createOscillator();
       const spg = ctx.createGain();
       spring.type = 'triangle';
-      spring.frequency.setValueAtTime(420, now);
-      spring.frequency.exponentialRampToValueAtTime(150, now + 0.07);
-      spg.gain.setValueAtTime(0.14, now);
-      spg.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-      spring.connect(spg).connect(this.masterBus);
+      spring.frequency.setValueAtTime(isMagnum ? 320 : 460, now);
+      spring.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+      spg.gain.setValueAtTime(0.22, now);
+      spg.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      spring.connect(spg).connect(this.sfxBus);
       spring.start(now);
-      spring.stop(now + 0.08);
+      spring.stop(now + 0.1);
       return;
     }
 
     const profiles = {
-      remington: { crackFreq: 580, subStart: 135, subEnd: 32, crackVol: 0.4, echoScale: 1.15, boltClick: false },
-      benelli: { crackFreq: 780, subStart: 155, subEnd: 38, crackVol: 0.37, echoScale: 0.95, boltClick: true },
-      beretta: { crackFreq: 980, subStart: 170, subEnd: 44, crackVol: 0.35, echoScale: 0.85, boltClick: true }
+      remington: { crackFreq: 620, midFreq: 260, subStart: 145, subEnd: 34, crackVol: 0.5, echoScale: 1.2, boltClick: false },
+      benelli: { crackFreq: 800, midFreq: 300, subStart: 165, subEnd: 40, crackVol: 0.46, echoScale: 1.0, boltClick: true },
+      browning: { crackFreq: 700, midFreq: 240, subStart: 150, subEnd: 36, crackVol: 0.48, echoScale: 1.1, boltClick: true },
+      winchester: { crackFreq: 880, midFreq: 320, subStart: 170, subEnd: 42, crackVol: 0.45, echoScale: 0.95, boltClick: true },
+      beretta: { crackFreq: 980, midFreq: 340, subStart: 180, subEnd: 46, crackVol: 0.44, echoScale: 0.9, boltClick: true }
     };
     const p = profiles[weaponId] || profiles.remington;
 
-    // 1. Primary crack
+    // Layer 1: High-mid crack burst
     const crack = ctx.createBufferSource();
-    crack.buffer = this._createNoiseBuffer(ctx, 0.24, 2.2);
+    crack.buffer = this._createNoiseBuffer(ctx, 0.25, 2.0);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(p.crackFreq, now);
-    filter.Q.setValueAtTime(0.75, now);
+    filter.Q.setValueAtTime(0.7, now);
     const crackGain = ctx.createGain();
     crackGain.gain.setValueAtTime(p.crackVol, now);
-    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-    crack.connect(filter).connect(crackGain).connect(this.masterBus);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    crack.connect(filter).connect(crackGain).connect(this.sfxBus);
     crack.start(now);
 
-    // 2. Low barrel thump
-    const osc = ctx.createOscillator();
-    const oscGain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(p.subStart, now);
-    osc.frequency.exponentialRampToValueAtTime(p.subEnd, now + 0.18);
-    oscGain.gain.setValueAtTime(0.34, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-    osc.connect(oscGain).connect(this.masterBus);
-    osc.start(now);
-    osc.stop(now + 0.2);
+    // Layer 2: Low-mid body punch (clearer on iPhone speakers!)
+    const body = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(p.midFreq, now);
+    body.frequency.exponentialRampToValueAtTime(58, now + 0.14);
+    bodyGain.gain.setValueAtTime(0.36, now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    body.connect(bodyGain).connect(this.sfxBus);
+    body.start(now);
+    body.stop(now + 0.16);
 
-    // 3. Semi-auto bolt cycle click (Benelli / Beretta)
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(p.subStart, now);
+    sub.frequency.exponentialRampToValueAtTime(p.subEnd, now + 0.2);
+    subGain.gain.setValueAtTime(0.42, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    sub.connect(subGain).connect(this.sfxBus);
+    sub.start(now);
+    sub.stop(now + 0.22);
+
     if (p.boltClick) {
       const bolt = ctx.createOscillator();
       const bg = ctx.createGain();
       bolt.type = 'square';
-      bolt.frequency.setValueAtTime(weaponId === 'beretta' ? 1450 : 1180, now + 0.08);
+      bolt.frequency.setValueAtTime(weaponId === 'beretta' ? 1450 : 1200, now + 0.08);
       bolt.frequency.exponentialRampToValueAtTime(620, now + 0.12);
-      bg.gain.setValueAtTime(0.055, now + 0.08);
+      bg.gain.setValueAtTime(0.075, now + 0.08);
       bg.gain.exponentialRampToValueAtTime(0.001, now + 0.125);
-      bolt.connect(bg).connect(this.masterBus);
+      bolt.connect(bg).connect(this.sfxBus);
       bolt.start(now + 0.08);
       bolt.stop(now + 0.13);
     }
 
-    // 4. Mountain valley echo / reverb taps
+    // Layer 3: Mountain valley echo taps
     const echoes = [
-      { delay: 0.19, vol: 0.12 * p.echoScale, freq: 520, dur: 0.28 },
-      { delay: 0.42, vol: 0.065 * p.echoScale, freq: 380, dur: 0.34 },
-      { delay: 0.69, vol: 0.032 * p.echoScale, freq: 280, dur: 0.38 }
+      { delay: 0.19, vol: 0.16 * p.echoScale, freq: 560, dur: 0.28 },
+      { delay: 0.42, vol: 0.09 * p.echoScale, freq: 400, dur: 0.34 },
+      { delay: 0.70, vol: 0.045 * p.echoScale, freq: 300, dur: 0.4 }
     ];
     echoes.forEach((e) => {
       const src = ctx.createBufferSource();
-      src.buffer = this._createNoiseBuffer(ctx, e.dur, 1.5);
+      src.buffer = this._createNoiseBuffer(ctx, e.dur, 1.45);
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.setValueAtTime(e.freq, now + e.delay);
       const g = ctx.createGain();
       g.gain.setValueAtTime(e.vol, now + e.delay);
       g.gain.exponentialRampToValueAtTime(0.001, now + e.delay + e.dur);
-      src.connect(lp).connect(g).connect(this.masterBus);
+      src.connect(lp).connect(g).connect(this.sfxBus);
       src.start(now + e.delay);
     });
   }
 
   playDryFire() {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.05)) return;
     const now = ctx.currentTime;
@@ -225,23 +409,24 @@ class SoundEngine {
     osc.type = 'square';
     osc.frequency.setValueAtTime(1100, now);
     osc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
-    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.setValueAtTime(0.12, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-    osc.connect(gain).connect(this.masterBus);
+    osc.connect(gain).connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.04);
   }
 
   playReload(durationSec = 1.6) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(durationSec)) return;
     const now = ctx.currentTime;
     const d = Math.max(0.8, durationSec);
 
     const stages = [
-      { t: 0.04, f1: 360, f2: 170, dur: 0.06, type: 'sawtooth', vol: 0.09 },
-      { t: d * 0.45, f1: 240, f2: 520, dur: 0.08, type: 'triangle', vol: 0.12 },
-      { t: d * 0.82, f1: 680, f2: 980, dur: 0.07, type: 'sawtooth', vol: 0.11 }
+      { t: 0.04, f1: 360, f2: 170, dur: 0.06, type: 'sawtooth', vol: 0.12 },
+      { t: d * 0.45, f1: 240, f2: 520, dur: 0.08, type: 'triangle', vol: 0.16 },
+      { t: d * 0.82, f1: 680, f2: 980, dur: 0.07, type: 'sawtooth', vol: 0.15 }
     ];
 
     stages.forEach((st) => {
@@ -252,46 +437,44 @@ class SoundEngine {
       osc.frequency.exponentialRampToValueAtTime(st.f2, now + st.t + st.dur);
       gain.gain.setValueAtTime(st.vol, now + st.t);
       gain.gain.exponentialRampToValueAtTime(0.001, now + st.t + st.dur + 0.02);
-      osc.connect(gain).connect(this.masterBus);
+      osc.connect(gain).connect(this.sfxBus);
       osc.start(now + st.t);
       osc.stop(now + st.t + st.dur + 0.03);
     });
   }
 
-  // Distance-attenuated tactile hit / kill confirmation
   playHit(killed = false, distanceMeters = 100) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.22, true)) return;
     const now = ctx.currentTime;
     const atten = this._distAttenuation(distanceMeters);
 
-    // Flesh/target thud
     const thud = ctx.createOscillator();
     const tg = ctx.createGain();
     thud.type = 'sine';
-    thud.frequency.setValueAtTime(killed ? 210 : 160, now);
+    thud.frequency.setValueAtTime(killed ? 220 : 170, now);
     thud.frequency.exponentialRampToValueAtTime(55, now + 0.09);
-    tg.gain.setValueAtTime(0.18 * atten, now);
+    tg.gain.setValueAtTime(0.24 * atten, now);
     tg.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-    thud.connect(tg).connect(this.masterBus);
+    thud.connect(tg).connect(this.sfxBus);
     thud.start(now);
     thud.stop(now + 0.11);
 
-    // Crisp confirmation ping
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(killed ? 920 : 580, now + 0.02);
-    osc.frequency.exponentialRampToValueAtTime(killed ? 1420 : 440, now + (killed ? 0.16 : 0.09));
-    gain.gain.setValueAtTime((killed ? 0.15 : 0.11) * atten, now + 0.02);
+    osc.frequency.setValueAtTime(killed ? 940 : 600, now + 0.02);
+    osc.frequency.exponentialRampToValueAtTime(killed ? 1480 : 450, now + (killed ? 0.16 : 0.09));
+    gain.gain.setValueAtTime((killed ? 0.2 : 0.15) * atten, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain).connect(this.masterBus);
+    osc.connect(gain).connect(this.sfxBus);
     osc.start(now + 0.02);
     osc.stop(now + 0.19);
   }
 
-  // Distance-attenuated bush rustle when animal flees or darts through cover
   playBushRustle(distanceMeters = 90) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.32)) return;
     const now = ctx.currentTime;
@@ -307,15 +490,15 @@ class SoundEngine {
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.14 * atten, now + 0.06);
+    g.gain.linearRampToValueAtTime(0.2 * atten, now + 0.06);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
-    src.connect(bp).connect(g).connect(this.masterBus);
+    src.connect(bp).connect(g).connect(this.sfxBus);
     src.start(now);
   }
 
-  // Dissonant klaxon warning for protected species misidentification capture
   playProtectedAlert() {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.6, true)) return;
     const now = ctx.currentTime;
@@ -326,9 +509,9 @@ class SoundEngine {
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(freq, now + offset);
         osc.frequency.linearRampToValueAtTime(freq * 0.86, now + offset + 0.16);
-        g.gain.setValueAtTime(0.11, now + offset);
+        g.gain.setValueAtTime(0.16, now + offset);
         g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
-        osc.connect(g).connect(this.masterBus);
+        osc.connect(g).connect(this.sfxBus);
         osc.start(now + offset);
         osc.stop(now + offset + 0.19);
       });
@@ -336,6 +519,7 @@ class SoundEngine {
   }
 
   playPing(dogTier = 0) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.2)) return;
     const now = ctx.currentTime;
@@ -344,14 +528,15 @@ class SoundEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(dogTier > 0 ? 1140 + dogTier * 120 : 880, now);
     osc.frequency.exponentialRampToValueAtTime(dogTier > 0 ? 1480 : 740, now + 0.12);
-    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.setValueAtTime(0.14, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain).connect(this.masterBus);
+    osc.connect(gain).connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.19);
   }
 
   playDogBark(urgent = false) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.45)) return;
     const now = ctx.currentTime;
@@ -362,35 +547,37 @@ class SoundEngine {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(urgent ? 520 : 410, now + offset);
       osc.frequency.exponentialRampToValueAtTime(190, now + offset + 0.11);
-      gain.gain.setValueAtTime(urgent ? 0.14 : 0.1, now + offset);
+      gain.gain.setValueAtTime(urgent ? 0.18 : 0.14, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
-      osc.connect(gain).connect(this.masterBus);
+      osc.connect(gain).connect(this.sfxBus);
       osc.start(now + offset);
       osc.stop(now + offset + 0.13);
     });
   }
 
   playHeartbeat(intensity = 0.5) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.32)) return;
     const now = ctx.currentTime;
-    const vol = 0.08 + intensity * 0.14;
+    const vol = 0.14 + intensity * 0.2;
 
     [0, 0.16].forEach((offset, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(idx === 0 ? 64 : 52, now + offset);
-      osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.11);
+      osc.frequency.setValueAtTime(idx === 0 ? 74 : 58, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(30, now + offset + 0.11);
       gain.gain.setValueAtTime(idx === 0 ? vol : vol * 0.72, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
-      osc.connect(gain).connect(this.masterBus);
+      osc.connect(gain).connect(this.sfxBus);
       osc.start(now + offset);
       osc.stop(now + offset + 0.13);
     });
   }
 
   playChargeWarning() {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.45, true)) return;
     const now = ctx.currentTime;
@@ -400,15 +587,16 @@ class SoundEngine {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(140, now + offset);
       osc.frequency.linearRampToValueAtTime(260, now + offset + 0.15);
-      gain.gain.setValueAtTime(0.16, now + offset);
+      gain.gain.setValueAtTime(0.22, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.19);
-      osc.connect(gain).connect(this.masterBus);
+      osc.connect(gain).connect(this.sfxBus);
       osc.start(now + offset);
       osc.stop(now + offset + 0.2);
     });
   }
 
   playDamageImpact() {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.35, true)) return;
     const now = ctx.currentTime;
@@ -418,24 +606,25 @@ class SoundEngine {
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(340, now);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.42, now);
+    ng.gain.setValueAtTime(0.48, now);
     ng.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-    noise.connect(lp).connect(ng).connect(this.masterBus);
+    noise.connect(lp).connect(ng).connect(this.sfxBus);
     noise.start(now);
 
     const osc = ctx.createOscillator();
     const og = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(26, now + 0.28);
-    og.gain.setValueAtTime(0.36, now);
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.28);
+    og.gain.setValueAtTime(0.42, now);
     og.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.connect(og).connect(this.masterBus);
+    osc.connect(og).connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.31);
   }
 
   playThermalToggle(enabled) {
+    if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.18)) return;
     const now = ctx.currentTime;
@@ -444,9 +633,9 @@ class SoundEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(enabled ? 360 : 720, now);
     osc.frequency.exponentialRampToValueAtTime(enabled ? 860 : 280, now + 0.14);
-    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.setValueAtTime(0.13, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-    osc.connect(gain).connect(this.masterBus);
+    osc.connect(gain).connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.16);
   }

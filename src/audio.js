@@ -181,7 +181,23 @@ class SoundEngine {
     windSrc.start(now);
     this._ambienceNodes.push(windSrc);
 
-    if (mode === 'night') {
+    if (mode === 'lobby') {
+      // Subtle dark atmospheric lobby pad (smoothly fades in on opening crossfade)
+      const lobbyGain = ctx.createGain();
+      lobbyGain.gain.setValueAtTime(0.001, now);
+      lobbyGain.gain.linearRampToValueAtTime(1.0, now + 0.75);
+      lobbyGain.connect(this.bgmBus);
+      [65.41, 98.0, 130.81].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = idx === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(idx === 0 ? 0.11 : idx === 1 ? 0.045 : 0.025, now);
+        osc.connect(g).connect(lobbyGain);
+        osc.start(now);
+        this._ambienceNodes.push(osc);
+      });
+    } else if (mode === 'night') {
       // Low eerie night tension drone (55Hz + 82.4Hz subtle harmonic) with dynamic intensity gain
       const droneBus = ctx.createGain();
       droneBus.gain.setValueAtTime(1.0, now);
@@ -252,7 +268,8 @@ class SoundEngine {
     this._ambienceDroneGain.gain.setTargetAtTime(1.0 + clamped * 1.15, this.ctx.currentTime, 0.25);
   }
 
-  // 3.2s cinematic opening sound intro: wind + low drone -> thermal scan pulse -> mechanical lock + mountain echo
+  // 3.8s multi-layer cinematic opening sound intro:
+  // Sub-bass drone + wind pad -> thermal scan sweep -> low impact + bolt rack + mountain echo
   playOpeningIntro() {
     if (this._introPlaying) return;
     const ctx = this._ensureContext();
@@ -263,87 +280,160 @@ class SoundEngine {
 
     const introBgmGain = ctx.createGain();
     introBgmGain.gain.setValueAtTime(0.001, now);
-    introBgmGain.gain.linearRampToValueAtTime(1.0, now + 0.55);
-    introBgmGain.gain.setValueAtTime(1.0, now + 2.4);
-    introBgmGain.gain.exponentialRampToValueAtTime(0.001, now + 3.3);
+    introBgmGain.gain.linearRampToValueAtTime(1.0, now + 0.65);
+    introBgmGain.gain.setValueAtTime(1.0, now + 2.95);
+    introBgmGain.gain.exponentialRampToValueAtTime(0.001, now + 3.85);
     introBgmGain.connect(this.bgmBus);
 
     const introSfxGain = ctx.createGain();
     introSfxGain.gain.setValueAtTime(1.0, now);
-    introSfxGain.gain.setValueAtTime(1.0, now + 2.6);
-    introSfxGain.gain.exponentialRampToValueAtTime(0.001, now + 3.35);
+    introSfxGain.gain.setValueAtTime(1.0, now + 3.2);
+    introSfxGain.gain.exponentialRampToValueAtTime(0.001, now + 3.9);
     introSfxGain.connect(this.sfxBus);
 
     this._introGain = { bgm: introBgmGain, sfx: introSfxGain };
 
-    // 1. Night mountain wind + low tension drone (0.0s ~ 3.2s)
+    // Layer 1: Mountain wind pad + deep sub-bass drone (0.0s ~ 3.8s)
     const wind = ctx.createBufferSource();
-    wind.buffer = this._createNoiseBuffer(ctx, 3.2, 0.45);
+    wind.buffer = this._createNoiseBuffer(ctx, 3.8, 0.35);
     const wFilter = ctx.createBiquadFilter();
     wFilter.type = 'bandpass';
-    wFilter.frequency.setValueAtTime(240, now);
-    wFilter.frequency.linearRampToValueAtTime(420, now + 2.0);
-    wFilter.Q.setValueAtTime(1.5, now);
+    wFilter.frequency.setValueAtTime(220, now);
+    wFilter.frequency.linearRampToValueAtTime(480, now + 2.2);
+    wFilter.frequency.linearRampToValueAtTime(280, now + 3.7);
+    wFilter.Q.setValueAtTime(1.4, now);
     const wg = ctx.createGain();
-    wg.gain.setValueAtTime(0.32, now);
+    wg.gain.setValueAtTime(0.36, now);
     wind.connect(wFilter).connect(wg).connect(introBgmGain);
     wind.start(now);
     this._introNodes.push(wind);
 
-    [55, 82.4].forEach((freq, idx) => {
+    [48, 72, 96].forEach((freq, idx) => {
       const drone = ctx.createOscillator();
       const dg = ctx.createGain();
       drone.type = idx === 0 ? 'sine' : 'triangle';
       drone.frequency.setValueAtTime(freq, now);
-      dg.gain.setValueAtTime(idx === 0 ? 0.24 : 0.09, now);
+      dg.gain.setValueAtTime(idx === 0 ? 0.28 : idx === 1 ? 0.11 : 0.045, now);
       drone.connect(dg).connect(introBgmGain);
       drone.start(now);
-      drone.stop(now + 3.35);
+      drone.stop(now + 3.85);
       this._introNodes.push(drone);
     });
 
-    // 2. Thermal scan pulse sweep (1.0s ~ 1.75s)
+    // Layer 2: Thermal scan sweep + telemetry ticks (0.95s ~ 1.85s)
     const scan = ctx.createOscillator();
     const sg = ctx.createGain();
     scan.type = 'sine';
-    scan.frequency.setValueAtTime(340, now + 1.0);
-    scan.frequency.exponentialRampToValueAtTime(980, now + 1.65);
-    sg.gain.setValueAtTime(0.001, now + 1.0);
-    sg.gain.linearRampToValueAtTime(0.14, now + 1.2);
-    sg.gain.exponentialRampToValueAtTime(0.001, now + 1.75);
+    scan.frequency.setValueAtTime(320, now + 0.95);
+    scan.frequency.exponentialRampToValueAtTime(1180, now + 1.75);
+    sg.gain.setValueAtTime(0.001, now + 0.95);
+    sg.gain.linearRampToValueAtTime(0.16, now + 1.25);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 1.88);
     scan.connect(sg).connect(introSfxGain);
-    scan.start(now + 1.0);
-    scan.stop(now + 1.78);
+    scan.start(now + 0.95);
+    scan.stop(now + 1.9);
     this._introNodes.push(scan);
 
-    // 3. Crisp mechanical bolt lock + distant mountain echo (2.05s ~ 3.1s)
-    const mech = ctx.createOscillator();
-    const mg = ctx.createGain();
-    mech.type = 'sawtooth';
-    mech.frequency.setValueAtTime(620, now + 2.05);
-    mech.frequency.exponentialRampToValueAtTime(220, now + 2.16);
-    mg.gain.setValueAtTime(0.16, now + 2.05);
-    mg.gain.exponentialRampToValueAtTime(0.001, now + 2.18);
-    mech.connect(mg).connect(introSfxGain);
-    mech.start(now + 2.05);
-    mech.stop(now + 2.2);
-    this._introNodes.push(mech);
+    [1.15, 1.35, 1.55].forEach((tOff) => {
+      const tick = ctx.createOscillator();
+      const tg = ctx.createGain();
+      tick.type = 'triangle';
+      tick.frequency.setValueAtTime(1320, now + tOff);
+      tg.gain.setValueAtTime(0.06, now + tOff);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + tOff + 0.05);
+      tick.connect(tg).connect(introSfxGain);
+      tick.start(now + tOff);
+      tick.stop(now + tOff + 0.055);
+      this._introNodes.push(tick);
+    });
 
-    const echo = ctx.createBufferSource();
-    echo.buffer = this._createNoiseBuffer(ctx, 0.9, 1.5);
-    const elp = ctx.createBiquadFilter();
-    elp.type = 'lowpass';
-    elp.frequency.setValueAtTime(420, now + 2.22);
-    const eg = ctx.createGain();
-    eg.gain.setValueAtTime(0.15, now + 2.22);
-    eg.gain.exponentialRampToValueAtTime(0.001, now + 3.15);
-    echo.connect(elp).connect(eg).connect(introSfxGain);
-    echo.start(now + 2.22);
-    this._introNodes.push(echo);
+    // Layer 3: Deep cinematic low impact + crisp bolt-rack + rolling mountain echo (2.10s ~ 3.75s)
+    const impact = ctx.createOscillator();
+    const ig = ctx.createGain();
+    impact.type = 'sine';
+    impact.frequency.setValueAtTime(125, now + 2.1);
+    impact.frequency.exponentialRampToValueAtTime(32, now + 2.52);
+    ig.gain.setValueAtTime(0.38, now + 2.1);
+    ig.gain.exponentialRampToValueAtTime(0.001, now + 2.55);
+    impact.connect(ig).connect(introSfxGain);
+    impact.start(now + 2.1);
+    impact.stop(now + 2.58);
+    this._introNodes.push(impact);
+
+    // Bolt-rack two-stage mechanical lock
+    [
+      { t: 2.18, f1: 540, f2: 260, dur: 0.09 },
+      { t: 2.34, f1: 680, f2: 1020, dur: 0.08 }
+    ].forEach((b) => {
+      const mech = ctx.createOscillator();
+      const mg = ctx.createGain();
+      mech.type = 'sawtooth';
+      mech.frequency.setValueAtTime(b.f1, now + b.t);
+      mech.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.dur);
+      mg.gain.setValueAtTime(0.16, now + b.t);
+      mg.gain.exponentialRampToValueAtTime(0.001, now + b.t + b.dur + 0.02);
+      mech.connect(mg).connect(introSfxGain);
+      mech.start(now + b.t);
+      mech.stop(now + b.t + b.dur + 0.03);
+      this._introNodes.push(mech);
+    });
+
+    // Rolling mountain echo tail
+    [2.48, 2.88].forEach((delay, idx) => {
+      const echo = ctx.createBufferSource();
+      echo.buffer = this._createNoiseBuffer(ctx, 0.9, 1.45);
+      const elp = ctx.createBiquadFilter();
+      elp.type = 'lowpass';
+      elp.frequency.setValueAtTime(idx === 0 ? 480 : 320, now + delay);
+      const eg = ctx.createGain();
+      eg.gain.setValueAtTime(idx === 0 ? 0.16 : 0.08, now + delay);
+      eg.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.88);
+      echo.connect(elp).connect(eg).connect(introSfxGain);
+      echo.start(now + delay);
+      this._introNodes.push(echo);
+    });
 
     setTimeout(() => {
       this._introPlaying = false;
-    }, 3400);
+    }, 3950);
+  }
+
+  // Terrain-textured player footsteps synced to walking head-bob (dirt / leaves / gravel)
+  playPlayerFootstep(theme = 'alpine_rock', stepIdx = 0) {
+    if (!this._canPlaySfx()) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._reserveVoice(0.14)) return;
+    const now = ctx.currentTime;
+
+    const isGravel = theme === 'alpine_rock' || theme === 'volcanic_oreum';
+    const isLeaves = theme === 'deep_forest' || theme === 'valley_crag';
+    const pitchJitter = (stepIdx % 2 === 0 ? 1.0 : 0.92) + (Math.random() - 0.5) * 0.08;
+
+    // Ground crunch / leaf rustle burst
+    const src = ctx.createBufferSource();
+    src.buffer = this._createNoiseBuffer(ctx, isLeaves ? 0.12 : 0.09, isGravel ? 2.6 : 1.7);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime((isGravel ? 1450 : isLeaves ? 1900 : 680) * pitchJitter, now);
+    bp.Q.setValueAtTime(isGravel ? 1.6 : 1.1, now);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(isGravel ? 0.15 : 0.13, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (isLeaves ? 0.12 : 0.09));
+    src.connect(bp).connect(g).connect(this.sfxBus);
+    src.start(now);
+
+    // Subtle boot heel thud
+    const heel = ctx.createOscillator();
+    const hg = ctx.createGain();
+    heel.type = 'sine';
+    heel.frequency.setValueAtTime(95 * pitchJitter, now);
+    heel.frequency.exponentialRampToValueAtTime(38, now + 0.065);
+    hg.gain.setValueAtTime(0.13, now);
+    hg.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    heel.connect(hg).connect(this.sfxBus);
+    heel.start(now);
+    heel.stop(now + 0.075);
   }
 
   fadeOutIntro(fadeSec = 0.22) {

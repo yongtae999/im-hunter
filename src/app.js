@@ -85,9 +85,12 @@ class App {
     });
 
     const closeOpening = () => {
-      sound.fadeOutIntro(0.22);
+      sound.fadeOutIntro(0.32);
       sound.playClick();
       openingEl.classList.add('hidden');
+      if (this.currentScreen !== 'game') {
+        sound.startAmbience('lobby');
+      }
     };
 
     enterBtn.addEventListener('click', closeOpening);
@@ -95,6 +98,7 @@ class App {
 
     replayBtn?.addEventListener('click', () => {
       document.getElementById('modal-settings').classList.add('hidden');
+      sound.stopAmbience();
       openingEl.classList.remove('hidden');
       sound.playOpeningIntro();
     });
@@ -463,6 +467,7 @@ class App {
       document.getElementById('modal-settlement').classList.add('hidden');
       this.renderAll();
       this.navigate('lobby');
+      sound.startAmbience('lobby');
     });
 
     document.getElementById('btn-settle-shop').addEventListener('click', () => {
@@ -470,6 +475,7 @@ class App {
       document.getElementById('modal-settlement').classList.add('hidden');
       this.renderAll();
       this.navigate('shop');
+      sound.startAmbience('lobby');
     });
   }
 

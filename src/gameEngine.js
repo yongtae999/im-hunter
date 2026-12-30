@@ -41,6 +41,7 @@ export class HuntingGameEngine {
       reloadWrap: document.getElementById('hud-reload-wrap'),
       reloadSec: document.getElementById('hud-reload-sec'),
       reloadFill: document.getElementById('hud-reload-fill'),
+      moveDelta: document.getElementById('hud-move-delta'),
       weaponName: document.getElementById('hud-weapon-name'),
       magCount: document.getElementById('hud-mag-count'),
       reserveCount: document.getElementById('hud-reserve-count'),
@@ -295,6 +296,12 @@ export class HuntingGameEngine {
       aimPitch: 0,
       reticleOffsetX: 0,
       reticleOffsetY: 0,
+      walkVel: 0,
+      walkPhase: 0,
+      lastStepHalfCycle: 0,
+      walkDepth: 0,
+      moveStartDist: null,
+      moveDeltaHideTimer: 0,
       approachAccum: 0,
       recoilY: 0,
       recoilX: 0,
@@ -409,10 +416,14 @@ export class HuntingGameEngine {
     const coverBushes = Array.from({ length: 16 }, (_, i) => ({
       yaw: ((i / 16) - 0.5) * span * 0.94 + randRange(-4, 4),
       width: randRange(48, 92),
-      height: randRange(40, 74)
+      height: randRange(40, 74),
+      dist: randRange(45, 130)
     }));
 
-    return { midTrees, rocks, reeds, coverBushes };
+    const reedsWithDist = reeds.map((r) => ({ ...r, dist: randRange(40, 120) }));
+    const rocksWithDist = rocks.map((r) => ({ ...r, dist: randRange(80, 210) }));
+
+    return { midTrees, rocks: rocksWithDist, reeds: reedsWithDist, coverBushes };
   }
 
   setPaused(flag) {
@@ -1258,22 +1269,72 @@ export class HuntingGameEngine {
     }
 
     const jogMoveSpeed = this.balance.gameplay.jogMoveSpeedMps || 28;
-    if (this.jogState.up || this.jogState.down) {
-      const moveDir = this.jogState.up ? -1 : 1;
-      const dMeters = moveDir * jogMoveSpeed * dt;
+    const targetWalkVel = this.jogState.up ? 1 : (this.jogState.down ? -1 : 0);
+    s.walkVel += (targetWalkVel - s.walkVel) * Math.min(1, dt * 10);
+
+    if (Math.abs(s.walkVel) > 0.04) {
+      const dMeters = -s.walkVel * jogMoveSpeed * dt;
       const minD = this.balance.gameplay.minDistanceMeters;
       const maxD = this.balance.gameplay.maxDistanceMeters;
+
+      // Capture starting closest distance when a movement burst begins
+      let closestBefore = Infinity;
+      s.animals.forEach((a) => { if (a.distance < closestBefore) closestBefore = a.distance; });
+      if (s.moveStartDist === null && closestBefore < Infinity) {
+        s.moveStartDist = Math.round(closestBefore);
+      }
+
       s.animals.forEach((a) => {
         if (!a.charging) {
           a.distance = clamp(a.distance + dMeters, minD, maxD);
         }
       });
 
+      // Stream midground trees, rocks, foreground bushes, and reeds in depth for strong forward/back sensation!
+      const streamStep = s.walkVel * jogMoveSpeed * dt;
+      s.walkDepth += streamStep;
+      const wrapDist = (item, minR, maxR, mult) => {
+        item.dist -= streamStep * mult;
+        if (item.dist < minR) item.dist = maxR;
+        if (item.dist > maxR) item.dist = minR;
+      };
+      s.midTrees.forEach((tr) => wrapDist(tr, 62, 245, 0.95));
+      s.rocks.forEach((rk) => wrapDist(rk, 65, 220, 0.92));
+      s.coverBushes.forEach((b) => wrapDist(b, 34, 138, 1.48));
+      s.reeds.forEach((rd) => wrapDist(rd, 30, 126, 1.62));
+
+      // Walking head-bob & terrain-synced footsteps
+      s.walkPhase += dt * (s.zoomed ? 5.6 : 7.8) * Math.abs(s.walkVel);
+      const halfCycle = Math.floor(s.walkPhase / Math.PI);
+      if (halfCycle !== s.lastStepHalfCycle) {
+        s.lastStepHalfCycle = halfCycle;
+        const theme = s.isBird ? 'day_hills' : (s.map.theme || 'alpine_rock');
+        sound.playPlayerFootstep(theme, halfCycle);
+      }
+
+      // Live distance delta feedback pill (e.g. ▲ 전진 · 120m → 95m)
+      let closestAfter = Infinity;
+      s.animals.forEach((a) => { if (a.distance < closestAfter) closestAfter = a.distance; });
+      if (this.els.moveDelta && closestAfter < Infinity && s.moveStartDist !== null) {
+        const dirLabel = s.walkVel > 0 ? '▲ 전진' : '▼ 후퇴';
+        this.els.moveDelta.textContent = `${dirLabel} · 최근접 ${s.moveStartDist}m → ${Math.round(closestAfter)}m`;
+        this.els.moveDelta.classList.remove('hidden');
+        s.moveDeltaHideTimer = 1.1;
+      }
+
       if (this.jogState.up) {
         s.approachAccum += Math.abs(dMeters);
         if (s.approachAccum >= 14) {
           s.approachAccum = 0;
           this._runProximityAlertCheck();
+        }
+      }
+    } else {
+      s.moveStartDist = null;
+      if (s.moveDeltaHideTimer > 0) {
+        s.moveDeltaHideTimer -= dt;
+        if (s.moveDeltaHideTimer <= 0 && this.els.moveDelta) {
+          this.els.moveDelta.classList.add('hidden');
         }
       }
     }
@@ -1815,31 +1876,34 @@ export class HuntingGameEngine {
 
     drawAnimalList(visibleAnimals.filter((a) => a.distance > 165 && !a.charging));
 
-    // 5. Dense Midground Trees & Biome Rocks / Crags (0.95x parallax)
+    // 5. Dense Midground Trees & Biome Rocks / Crags (depth-scaled parallax)
     s.rocks.forEach((rk) => {
       const relYaw = rk.yaw - s.aimYaw * 0.94;
-      if (Math.abs(relYaw) > fov * 0.78) return;
-      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2);
-      const ry = horizonY + 14;
+      if (Math.abs(relYaw) > fov * 0.82) return;
+      const depthScale = clamp(145 / Math.max(45, rk.dist || 140), 0.45, 2.0);
+      const spread = 1 + Math.max(0, depthScale - 1) * 0.35;
+      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+      const ry = horizonY + 10 + (depthScale - 0.6) * 26;
+      const rw = rk.w * depthScale;
+      const rh = rk.h * depthScale;
       ctx.fillStyle = isThermalPass ? 'rgba(24, 20, 58, 0.88)' : s.isBird ? '#4f5d52' : '#09121a';
       if (rk.isSnag) {
-        // Deadwood snag silhouette
         ctx.strokeStyle = isThermalPass ? 'rgba(38, 32, 82, 0.9)' : '#0a141b';
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = Math.max(2, 3.2 * depthScale);
         ctx.beginPath();
         ctx.moveTo(rx, ry + 8);
-        ctx.lineTo(rx - 4, ry - rk.h);
-        ctx.moveTo(rx - 2, ry - rk.h * 0.65);
-        ctx.lineTo(rx + 14, ry - rk.h * 0.88);
-        ctx.moveTo(rx - 3, ry - rk.h * 0.45);
-        ctx.lineTo(rx - 16, ry - rk.h * 0.68);
+        ctx.lineTo(rx - 4 * depthScale, ry - rh);
+        ctx.moveTo(rx - 2 * depthScale, ry - rh * 0.65);
+        ctx.lineTo(rx + 14 * depthScale, ry - rh * 0.88);
+        ctx.moveTo(rx - 3 * depthScale, ry - rh * 0.45);
+        ctx.lineTo(rx - 16 * depthScale, ry - rh * 0.68);
         ctx.stroke();
       } else {
         ctx.beginPath();
-        ctx.moveTo(rx - rk.w * 0.55, ry + 10);
-        ctx.lineTo(rx - rk.w * 0.3, ry - rk.h * 0.85);
-        ctx.lineTo(rx + rk.w * 0.15, ry - rk.h);
-        ctx.lineTo(rx + rk.w * 0.55, ry + 10);
+        ctx.moveTo(rx - rw * 0.55, ry + 10);
+        ctx.lineTo(rx - rw * 0.3, ry - rh * 0.85);
+        ctx.lineTo(rx + rw * 0.15, ry - rh);
+        ctx.lineTo(rx + rw * 0.55, ry + 10);
         ctx.closePath();
         ctx.fill();
       }
@@ -1847,9 +1911,11 @@ export class HuntingGameEngine {
 
     s.midTrees.forEach((tr) => {
       const relYaw = tr.yaw - s.aimYaw * 0.96;
-      if (Math.abs(relYaw) > fov * 0.78) return;
-      const tx = W / 2 + (relYaw / (fov / 2)) * (W / 2);
-      const scale = clamp(145 / tr.dist, 0.38, 1.35);
+      if (Math.abs(relYaw) > fov * 0.82) return;
+      const scale = clamp(145 / Math.max(52, tr.dist), 0.38, 2.05);
+      const spread = 1 + Math.max(0, scale - 1) * 0.35;
+      const tx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+      const baseY = horizonY + 8 + (scale - 0.55) * 28;
       const h = tr.height * scale;
       const w = tr.width * scale;
       ctx.fillStyle = isThermalPass
@@ -1859,22 +1925,21 @@ export class HuntingGameEngine {
           : 'rgba(5, 13, 18, 0.86)';
 
       if (tr.kind === 'broadleaf') {
-        ctx.fillRect(tx - w * 0.08, horizonY - h * 0.45, w * 0.16, h * 0.55);
+        ctx.fillRect(tx - w * 0.08, baseY - h * 0.45, w * 0.16, h * 0.55);
         ctx.beginPath();
-        ctx.arc(tx, horizonY - h * 0.65, w * 0.58, 0, Math.PI * 2);
-        ctx.arc(tx - w * 0.34, horizonY - h * 0.48, w * 0.42, 0, Math.PI * 2);
-        ctx.arc(tx + w * 0.34, horizonY - h * 0.48, w * 0.42, 0, Math.PI * 2);
+        ctx.arc(tx, baseY - h * 0.65, w * 0.58, 0, Math.PI * 2);
+        ctx.arc(tx - w * 0.34, baseY - h * 0.48, w * 0.42, 0, Math.PI * 2);
+        ctx.arc(tx + w * 0.34, baseY - h * 0.48, w * 0.42, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Layered conifer / pine silhouette
         ctx.beginPath();
-        ctx.moveTo(tx, horizonY - h);
-        ctx.lineTo(tx - w * 0.42, horizonY - h * 0.42);
-        ctx.lineTo(tx - w * 0.22, horizonY - h * 0.45);
-        ctx.lineTo(tx - w * 0.56, horizonY + 10);
-        ctx.lineTo(tx + w * 0.56, horizonY + 10);
-        ctx.lineTo(tx + w * 0.22, horizonY - h * 0.45);
-        ctx.lineTo(tx + w * 0.42, horizonY - h * 0.42);
+        ctx.moveTo(tx, baseY - h);
+        ctx.lineTo(tx - w * 0.42, baseY - h * 0.42);
+        ctx.lineTo(tx - w * 0.22, baseY - h * 0.45);
+        ctx.lineTo(tx - w * 0.56, baseY + 10);
+        ctx.lineTo(tx + w * 0.56, baseY + 10);
+        ctx.lineTo(tx + w * 0.22, baseY - h * 0.45);
+        ctx.lineTo(tx + w * 0.42, baseY - h * 0.42);
         ctx.closePath();
         ctx.fill();
       }
@@ -1891,37 +1956,41 @@ export class HuntingGameEngine {
       ctx.fill();
     });
 
-    // 7. Foreground Cover Bushes & Swaying Silver Grass / Reeds (1.28x parallax)
+    // 7. Foreground Cover Bushes & Swaying Silver Grass / Reeds (strong forward/back depth scaling)
     s.coverBushes.forEach((b) => {
       const relYaw = b.yaw - s.aimYaw * 1.28;
-      if (Math.abs(relYaw) > fov * 0.74) return;
-      const bx = W / 2 + (relYaw / (fov / 2)) * (W / 2);
-      const by = horizonY + 38;
+      if (Math.abs(relYaw) > fov * 0.78) return;
+      const fgScale = clamp(86 / Math.max(30, b.dist || 80), 0.55, 2.35);
+      const spread = 1 + Math.max(0, fgScale - 0.9) * 0.45;
+      const bx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+      const by = horizonY + 26 + fgScale * 26;
       ctx.fillStyle = isThermalPass
         ? 'rgba(18, 15, 44, 0.88)'
         : s.isBird
           ? 'rgba(32, 62, 28, 0.9)'
           : 'rgba(4, 10, 14, 0.92)';
       ctx.beginPath();
-      ctx.ellipse(bx, by, b.width * 0.56, b.height * 0.46, 0, Math.PI, Math.PI * 2);
+      ctx.ellipse(bx, by, b.width * 0.52 * fgScale, b.height * 0.42 * fgScale, 0, Math.PI, Math.PI * 2);
       ctx.fill();
     });
 
     s.reeds.forEach((rd) => {
       const relYaw = rd.yaw - s.aimYaw * 1.32;
-      if (Math.abs(relYaw) > fov * 0.74) return;
-      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2);
-      const ry = horizonY + 52;
-      const swayX = Math.sin(s.elapsed * 2.1 + rd.phase) * 8 + (s.windDir || 1) * 4;
+      if (Math.abs(relYaw) > fov * 0.78) return;
+      const fgScale = clamp(78 / Math.max(26, rd.dist || 72), 0.55, 2.4);
+      const spread = 1 + Math.max(0, fgScale - 0.9) * 0.48;
+      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+      const ry = horizonY + 34 + fgScale * 30;
+      const swayX = (Math.sin(s.elapsed * 2.1 + rd.phase) * 8 + (s.windDir || 1) * 4) * fgScale;
       ctx.strokeStyle = isThermalPass
         ? 'rgba(62, 54, 120, 0.7)'
         : s.isBird
           ? 'rgba(185, 198, 125, 0.72)'
-          : 'rgba(130, 154, 174, 0.35)';
-      ctx.lineWidth = 1.6;
+          : 'rgba(130, 154, 174, 0.38)';
+      ctx.lineWidth = Math.max(1.2, 1.6 * fgScale);
       ctx.beginPath();
       ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(rx + swayX * 0.5, ry - rd.h * 0.55, rx + swayX, ry - rd.h);
+      ctx.quadraticCurveTo(rx + swayX * 0.5, ry - rd.h * 0.55 * fgScale, rx + swayX, ry - rd.h * fgScale);
       ctx.stroke();
     });
 
@@ -1942,10 +2011,21 @@ export class HuntingGameEngine {
     const W = this.viewW;
     const H = this.viewH;
 
-    // Apply camera shake transform
+    // Apply camera shake + restrained walking head-bob (damped in 2x zoom)
     ctx.save();
+    let offsetX = 0;
+    let offsetY = 0;
     if (s.shakeMag > 0.2) {
-      ctx.translate(randRange(-s.shakeMag, s.shakeMag), randRange(-s.shakeMag, s.shakeMag));
+      offsetX += randRange(-s.shakeMag, s.shakeMag);
+      offsetY += randRange(-s.shakeMag, s.shakeMag);
+    }
+    if (Math.abs(s.walkVel) > 0.05) {
+      const bobMult = s.zoomed ? 0.32 : 1.0;
+      offsetY += Math.sin(s.walkPhase * 2) * 3.8 * Math.abs(s.walkVel) * bobMult;
+      offsetX += Math.cos(s.walkPhase) * 1.8 * Math.abs(s.walkVel) * bobMult;
+    }
+    if (offsetX !== 0 || offsetY !== 0) {
+      ctx.translate(offsetX, offsetY);
     }
 
     const thermalActive = s.thermalOn && !s.isPractice && Boolean(s.thermalGear);
@@ -1984,6 +2064,28 @@ export class HuntingGameEngine {
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, W, H);
       }
+    }
+
+    // Edge motion speed streaks while advancing or retreating
+    if (Math.abs(s.walkVel) > 0.14) {
+      const alpha = Math.min(0.28, Math.abs(s.walkVel) * (s.zoomed ? 0.12 : 0.24));
+      ctx.save();
+      ctx.strokeStyle = thermalActive
+        ? `rgba(255, 190, 110, ${alpha})`
+        : `rgba(180, 220, 212, ${alpha})`;
+      ctx.lineWidth = 1.4;
+      const streakAngles = [-0.45, -0.22, 0.22, 0.45, Math.PI - 0.45, Math.PI - 0.22, Math.PI + 0.22, Math.PI + 0.45];
+      const pulse = ((s.walkDepth * 0.12) % 1 + 1) % 1;
+      streakAngles.forEach((ang, idx) => {
+        const phase = (pulse + idx * 0.17) % 1;
+        const rInner = Math.min(W, H) * (0.36 + phase * 0.16);
+        const rOuter = rInner + 28 + phase * 22;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + Math.cos(ang) * rInner, H / 2 + Math.sin(ang) * rInner);
+        ctx.lineTo(W / 2 + Math.cos(ang) * rOuter, H / 2 + Math.sin(ang) * rOuter);
+        ctx.stroke();
+      });
+      ctx.restore();
     }
 
     // First-person weapon barrel silhouette & muzzle flash at bottom-center

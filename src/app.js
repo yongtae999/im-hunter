@@ -1,0 +1,713 @@
+import { GameState, formatWon } from './state.js';
+import { QuizController } from './quiz.js';
+import { ShopController } from './shop.js';
+import { HuntingGameEngine } from './gameEngine.js';
+import { sound } from './audio.js';
+
+class App {
+  constructor() {
+    this.balance = null;
+    this.quizData = null;
+    this.state = null;
+    this.quiz = null;
+    this.shop = null;
+    this.engine = null;
+    this.currentScreen = 'profile';
+    this.lobbyMode = 'main';
+  }
+
+  async init() {
+    try {
+      const [balanceRes, quizRes] = await Promise.all([
+        fetch('./config/balance.json'),
+        fetch('./data/license_quiz.json')
+      ]);
+      if (!balanceRes.ok || !quizRes.ok) {
+        throw new Error('설정 또는 퀴즈 JSON 파일을 불러오지 못했습니다.');
+      }
+      this.balance = await balanceRes.json();
+      this.quizData = await quizRes.json();
+    } catch (err) {
+      this._showAlert(
+        '데이터 로드 오류',
+        `로컬 서버 환경에서 실행해 주세요. (오류: ${err.message})`
+      );
+      return;
+    }
+
+    this.state = new GameState(this.balance);
+
+    this.quiz = new QuizController(this.quizData, this.balance, this.state, {
+      onExit: () => this.navigate('profile'),
+      onComplete: () => this.navigate('lobby'),
+      onStateChange: () => this.renderAll()
+    });
+
+    this.shop = new ShopController(this.balance, this.state, {
+      onStateChange: () => this.renderAll()
+    });
+
+    this.engine = new HuntingGameEngine(this.balance, this.state, {
+      onSettlement: (report) => this._showSettlement(report)
+    });
+
+    this._bindGlobalUI();
+    this._initGuideAndTutorial();
+    this.renderAll();
+    this.navigate('profile');
+  }
+
+  _initGuideAndTutorial() {
+    const TUTORIAL_KEY = 'im_hunter_tutorial_seen_v1';
+    const guideModal = document.getElementById('modal-guide');
+    const tutModal = document.getElementById('modal-tutorial');
+
+    const openGuide = () => {
+      sound.playClick();
+      if (this.currentScreen === 'game') this.engine.setPaused(true);
+      guideModal.classList.remove('hidden');
+    };
+    const closeGuide = () => {
+      sound.playClick();
+      guideModal.classList.add('hidden');
+      if (this.currentScreen === 'game') this.engine.setPaused(false);
+    };
+
+    document.getElementById('btn-open-guide').addEventListener('click', openGuide);
+    document.getElementById('btn-game-guide').addEventListener('click', openGuide);
+    document.getElementById('btn-guide-close').addEventListener('click', closeGuide);
+    document.getElementById('btn-guide-close-x').addEventListener('click', closeGuide);
+
+    // Guide tabs
+    document.querySelectorAll('.guide-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        sound.playClick();
+        const key = tab.dataset.gtab;
+        document.querySelectorAll('.guide-tab').forEach((t) => t.classList.toggle('active', t === tab));
+        ['controls', 'modes', 'identify'].forEach((p) => {
+          document.getElementById(`guide-panel-${p}`).classList.toggle('hidden', p !== key);
+        });
+      });
+    });
+
+    // 3-Step 30s Onboarding Tutorial
+    const steps = [
+      {
+        icon: '🕹️',
+        title: '1. 조준 & 조그셔틀 조작',
+        text: '화면을 드래그해 조준하고, 좌측 하단 조그셔틀(▲/▼ 전진·후퇴, ◀/▶ 좌우 회전)로 거리를 조절하세요. 접근할수록 명중률이 오르지만 도주·돌진 위험도 함께 높아집니다.'
+      },
+      {
+        icon: '🌙☀️',
+        title: '2. 야간 본게임 vs 주간 조류 모드',
+        text: '야간 본게임은 5개 산악 구역에서 열화상·수렵견으로 유해조수(멧돼지·고라니)에 대응합니다. 주간 조류 모드에서는 기본 공기총(무료 납탄)으로 까치·수꿩의 착지·이륙 타이밍을 노려보세요.'
+      },
+      {
+        icon: '🦌⚖️',
+        title: '3. 외형 식별 & 정산 규칙',
+        text: '인게임에는 허가/비허가 라벨이 표시되지 않습니다. 큰 가지뿔·흰 엉덩이의 사슴, 너구리, 삵 등 비허가 포획 시 벌금 -1,000,000원! (피격 상한 -100,000원, 0원 하한선 보호, 출동비 +20,000원)'
+      }
+    ];
+
+    let stepIdx = 0;
+    const renderTut = () => {
+      const st = steps[stepIdx];
+      document.getElementById('tut-step-badge').textContent = `${stepIdx + 1} / ${steps.length}`;
+      document.getElementById('tut-body').innerHTML = `
+        <div class="tut-icon">${st.icon}</div>
+        <h3 class="tut-title">${st.title}</h3>
+        <p class="tut-text">${st.text}</p>
+      `;
+      document.querySelectorAll('#tut-dots .tut-dot').forEach((dot, i) => {
+        dot.classList.toggle('active', i === stepIdx);
+      });
+      document.getElementById('btn-tut-prev').disabled = stepIdx === 0;
+      document.getElementById('btn-tut-next').textContent = stepIdx === steps.length - 1 ? '시작하기' : '다음 →';
+    };
+
+    const openTutorial = () => {
+      stepIdx = 0;
+      renderTut();
+      tutModal.classList.remove('hidden');
+    };
+
+    const closeTutorial = () => {
+      if (document.getElementById('chk-tut-hide').checked) {
+        try { localStorage.setItem(TUTORIAL_KEY, '1'); } catch {}
+      }
+      tutModal.classList.add('hidden');
+    };
+
+    document.getElementById('btn-guide-tutorial').addEventListener('click', () => {
+      sound.playClick();
+      guideModal.classList.add('hidden');
+      openTutorial();
+    });
+
+    document.getElementById('btn-tut-prev').addEventListener('click', () => {
+      if (stepIdx > 0) {
+        sound.playClick();
+        stepIdx -= 1;
+        renderTut();
+      }
+    });
+
+    document.getElementById('btn-tut-next').addEventListener('click', () => {
+      sound.playClick();
+      if (stepIdx < steps.length - 1) {
+        stepIdx += 1;
+        renderTut();
+      } else {
+        closeTutorial();
+        if (this.currentScreen === 'game') this.engine.setPaused(false);
+      }
+    });
+
+    // Show once automatically on first visit
+    try {
+      if (!localStorage.getItem(TUTORIAL_KEY)) {
+        openTutorial();
+      }
+    } catch {
+      openTutorial();
+    }
+  }
+
+  _bindGlobalUI() {
+    // Top bar & bottom nav
+    document.getElementById('btn-nav-profile').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('profile');
+    });
+
+    document.getElementById('btn-sound-toggle').addEventListener('click', (e) => {
+      const muted = sound.toggleMute();
+      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+    });
+
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        this.navigate(btn.dataset.screen);
+      });
+    });
+
+    // Profile screen
+    const nameInput = document.getElementById('input-player-name');
+    nameInput.value = this.state.data.playerName;
+    nameInput.addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      this.state.data.playerName = val || '신입 대원';
+      this.state.save();
+      this._renderTopBar();
+    });
+
+    document.getElementById('btn-start-quiz').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('quiz');
+      this.quiz.start();
+    });
+
+    document.getElementById('btn-go-lobby').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('lobby');
+    });
+
+    // Demo Preset toggle & exit buttons
+    const handleDemoToggle = () => {
+      sound.playClick();
+      if (this.state.isDemoMode) {
+        this.state.exitDemoMode();
+      } else {
+        this.state.enterDemoMode();
+      }
+      document.getElementById('input-player-name').value = this.state.data.playerName;
+      this.renderAll();
+    };
+
+    document.getElementById('btn-toggle-demo-profile').addEventListener('click', handleDemoToggle);
+    document.getElementById('btn-toggle-demo-lobby').addEventListener('click', handleDemoToggle);
+    document.getElementById('btn-exit-demo-bar').addEventListener('click', () => {
+      sound.playClick();
+      this.state.exitDemoMode();
+      document.getElementById('input-player-name').value = this.state.data.playerName;
+      this.renderAll();
+    });
+
+    // Lobby screen
+    document.getElementById('btn-open-shop-quick').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('shop');
+    });
+
+    document.getElementById('btn-unlock-quiz').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('quiz');
+      this.quiz.start();
+    });
+
+    document.querySelectorAll('.seg-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        sound.playClick();
+        this.lobbyMode = tab.dataset.mode;
+        this._renderLobbyModeTabs();
+      });
+    });
+
+    // Difficulty sliders (Main Game night: water_deer & boar)
+    const bindSlider = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        this.state.data.speciesRatio[key] = Number(e.target.value);
+        this.state.save();
+        this._renderDifficultySliders();
+      });
+    };
+    bindSlider('slider-water-deer', 'water_deer');
+    bindSlider('slider-boar', 'boar');
+
+    // Deploy buttons
+    document.getElementById('btn-deploy-bird').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('game');
+      this.engine.startSession({ mode: 'bird' });
+    });
+    document.getElementById('btn-deploy-main').addEventListener('click', () => {
+      sound.playClick();
+      if (!this.state.data.licensePassed) {
+        this._showAlert(
+          '수렵면허 필요',
+          '수렵면허 퀴즈에서 60점 이상 합격해야 본게임 야간 출동이 가능합니다.',
+          '시험 응시',
+          () => {
+            this.navigate('quiz');
+            this.quiz.start();
+          },
+          '닫기'
+        );
+        return;
+      }
+
+      const ammoCount = this.state.getEquippedAmmoCount();
+      if (ammoCount <= 0) {
+        this._showAlert(
+          '실탄 부족',
+          `현재 장착 중인 ${this.state.getEquippedAmmo().name} 실탄이 0발입니다. 상점에서 실탄(100발)을 구매하거나 연습게임을 이용하세요.`,
+          '상점으로 이동',
+          () => {
+            this.shop.activeCategory = 'ammo';
+            this.navigate('shop');
+          },
+          '취소'
+        );
+        return;
+      }
+
+      this.navigate('game');
+      this.engine.startSession({
+        mode: 'main',
+        mapId: this.state.data.selectedMapId
+      });
+    });
+
+    document.getElementById('btn-deploy-practice').addEventListener('click', () => {
+      sound.playClick();
+      this.navigate('game');
+      this.engine.startSession({
+        mode: 'practice',
+        practiceSpecies: this.state.data.practiceSpecies
+      });
+    });
+
+    // Settlement buttons
+    document.getElementById('btn-settle-lobby').addEventListener('click', () => {
+      sound.playClick();
+      document.getElementById('modal-settlement').classList.add('hidden');
+      this.renderAll();
+      this.navigate('lobby');
+    });
+
+    document.getElementById('btn-settle-shop').addEventListener('click', () => {
+      sound.playClick();
+      document.getElementById('modal-settlement').classList.add('hidden');
+      this.renderAll();
+      this.navigate('shop');
+    });
+  }
+
+  navigate(screenName) {
+    this.currentScreen = screenName;
+    document.querySelectorAll('.screen').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `screen-${screenName}`);
+    });
+
+    const hideChrome = screenName === 'game' || screenName === 'quiz';
+    document.getElementById('top-bar').classList.toggle('hidden', screenName === 'game');
+    document.getElementById('bottom-nav').classList.toggle('hidden', hideChrome);
+    document.getElementById('demo-active-bar').classList.toggle('hidden', !this.state.isDemoMode || screenName === 'game');
+
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.screen === screenName);
+    });
+
+    if (screenName === 'shop') {
+      this.shop.render();
+    } else if (screenName === 'lobby') {
+      this._renderLobby();
+    } else if (screenName === 'profile') {
+      this._renderProfile();
+    }
+  }
+
+  renderAll() {
+    this._renderTopBar();
+    this._renderProfile();
+    this._renderLobby();
+    if (this.currentScreen === 'shop') {
+      this.shop.render();
+    }
+  }
+
+  _renderTopBar() {
+    const ch = this.state.getCharacter();
+    document.getElementById('hud-avatar').textContent = ch.avatar;
+    document.getElementById('hud-player-name').textContent = this.state.data.playerName;
+    document.getElementById('hud-cash').textContent = this.state.data.cash.toLocaleString('ko-KR');
+
+    const pill = document.getElementById('hud-license-badge');
+    pill.textContent = this.state.isDemoMode ? 'DEMO' : (this.state.data.licensePassed ? '면허 보유' : '미취득');
+    pill.className = `license-pill ${this.state.data.licensePassed ? 'passed' : 'locked'}`;
+
+    document.getElementById('demo-active-bar').classList.toggle('hidden', !this.state.isDemoMode || this.currentScreen === 'game');
+    const profDemoBtn = document.getElementById('btn-toggle-demo-profile');
+    const lobbyDemoBtn = document.getElementById('btn-toggle-demo-lobby');
+    if (profDemoBtn) {
+      profDemoBtn.textContent = this.state.isDemoMode ? '일반 세이브로 복귀' : '🎬 시연용 프리셋 전환';
+    }
+    if (lobbyDemoBtn) {
+      lobbyDemoBtn.textContent = this.state.isDemoMode ? '↩ 일반 세이브' : '🎬 시연 프리셋';
+    }
+  }
+
+  _renderProfile() {
+    const grid = document.getElementById('character-grid');
+    grid.innerHTML = '';
+    this.balance.characters.forEach((ch) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `char-card ${this.state.data.characterId === ch.id ? 'selected' : ''}`;
+      btn.innerHTML = `
+        <span class="char-avatar">${ch.avatar}</span>
+        <span class="char-name">${ch.name}</span>
+        <span class="char-role">${ch.role}</span>
+      `;
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        this.state.data.characterId = ch.id;
+        this.state.save();
+        this.renderAll();
+      });
+      grid.appendChild(btn);
+    });
+
+    const statusEl = document.getElementById('profile-license-status');
+    const summaryEl = document.getElementById('profile-quiz-summary');
+    const quizBtn = document.getElementById('btn-start-quiz');
+
+    if (this.state.data.licensePassed) {
+      statusEl.textContent = '합격 완료';
+      statusEl.className = 'status-tag passed';
+      quizBtn.textContent = '수렵면허 퀴즈 다시 풀기';
+    } else {
+      statusEl.textContent = '미합격';
+      statusEl.className = 'status-tag locked';
+      quizBtn.textContent = '수렵면허 퀴즈 응시 (10문항)';
+    }
+
+    summaryEl.textContent = this.state.data.bestQuizScore === null
+      ? '최고 점수: 미응시 · 60점 이상 합격 시 본게임 출동 해금'
+      : `최고 점수: ${this.state.data.bestQuizScore}점 / 100점 (${this.state.data.licensePassed ? '본게임 해금됨' : '재응시 필요'})`;
+  }
+
+  _renderLobby() {
+    const weapon = this.state.getEquippedWeapon();
+    const ammo = this.state.getEquippedAmmo();
+    const ammoCount = this.state.getEquippedAmmoCount();
+    const thermal = this.state.getEquippedThermal();
+    const dog = this.state.getEquippedDog();
+
+    document.getElementById('lobby-loadout-grid').innerHTML = `
+      <div class="loadout-item">
+        <div class="loadout-label">장착 총기</div>
+        <div class="loadout-val">${weapon.name} <span class="card-sub mono">반동 ${weapon.stats.recoilControl}</span></div>
+      </div>
+      <div class="loadout-item">
+        <div class="loadout-label">장착 실탄</div>
+        <div class="loadout-val">${ammo.name} <span class="mono" style="color:${ammoCount > 0 ? 'var(--accent)' : 'var(--danger)'}">${ammoCount}발</span></div>
+      </div>
+      <div class="loadout-item">
+        <div class="loadout-label">야간 시야</div>
+        <div class="loadout-val">${thermal ? `${thermal.icon} ${thermal.name} (${thermal.rangeMeters}m)` : '🌙 기본 (200m)'}</div>
+      </div>
+      <div class="loadout-item">
+        <div class="loadout-label">탐지 수렵견</div>
+        <div class="loadout-val">${dog ? `${dog.icon} ${dog.name} (${dog.pingIntervalSec}초)` : '📡 미보유 (12초)'}</div>
+      </div>
+    `;
+
+    // Main lock banner
+    document.getElementById('main-lock-banner').classList.toggle('hidden', this.state.data.licensePassed);
+
+    // 5 Mountain Maps
+    const mapList = document.getElementById('map-list');
+    mapList.innerHTML = '';
+    this.balance.maps.forEach((m) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `map-card ${this.state.data.selectedMapId === m.id ? 'selected' : ''}`;
+      btn.innerHTML = `
+        <div class="map-top">
+          <span class="map-name">${m.name}</span>
+          <span class="map-diff">${m.difficulty} · ${m.durationSec}초</span>
+        </div>
+        <div class="map-region">${m.region}</div>
+        <div class="map-desc">${m.description}</div>
+      `;
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        this.state.data.selectedMapId = m.id;
+        this.state.save();
+        this._renderLobby();
+      });
+      mapList.appendChild(btn);
+    });
+
+    // Difficulty Presets & Sliders
+    this._renderDifficultyPresets();
+    this._renderDifficultySliders();
+
+    // Practice species selector
+    const speciesGrid = document.getElementById('practice-species-grid');
+    speciesGrid.innerHTML = '';
+    const speciesMeta = [
+      { id: 'boar', emoji: '🐗', tag: '고체력·저지력' },
+      { id: 'water_deer', emoji: '🦌', tag: '민첩·도주주의' },
+      { id: 'magpie', emoji: '🐦', tag: '소형·고속비행' }
+    ];
+    speciesMeta.forEach((sp) => {
+      const spec = this.balance.animals[sp.id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `species-card ${this.state.data.practiceSpecies === sp.id ? 'selected' : ''}`;
+      btn.innerHTML = `
+        <span class="species-emoji">${sp.emoji}</span>
+        <span class="species-name">${spec.name}</span>
+        <span class="species-tag">${sp.tag}</span>
+      `;
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        this.state.data.practiceSpecies = sp.id;
+        this.state.save();
+        this._renderLobby();
+      });
+      speciesGrid.appendChild(btn);
+    });
+
+    this._renderLobbyModeTabs();
+  }
+
+  _renderLobbyModeTabs() {
+    document.querySelectorAll('.seg-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.mode === this.lobbyMode);
+    });
+    document.getElementById('panel-main-mode').classList.toggle('hidden', this.lobbyMode !== 'main');
+    document.getElementById('panel-bird-mode').classList.toggle('hidden', this.lobbyMode !== 'bird');
+    document.getElementById('panel-practice-mode').classList.toggle('hidden', this.lobbyMode !== 'practice');
+  }
+
+  _renderDifficultyPresets() {
+    const wrap = document.getElementById('ratio-presets');
+    wrap.innerHTML = '';
+    const cur = this.state.data.speciesRatio;
+    this.balance.difficultyDefaults.presets.forEach((p) => {
+      const isMatch =
+        cur.water_deer === p.ratios.water_deer &&
+        cur.boar === p.ratios.boar;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `preset-chip ${isMatch ? 'active' : ''}`;
+      chip.textContent = p.name;
+      chip.addEventListener('click', () => {
+        sound.playClick();
+        this.state.data.speciesRatio = { ...p.ratios };
+        this.state.save();
+        this._renderDifficultyPresets();
+        this._renderDifficultySliders();
+      });
+      wrap.appendChild(chip);
+    });
+  }
+
+  _renderDifficultySliders() {
+    const r = this.state.data.speciesRatio;
+    const wd = r.water_deer || 62;
+    const bo = r.boar || 38;
+    const sum = wd + bo;
+    const pctD = Math.round((wd / sum) * 100);
+    const pctB = Math.max(0, 100 - pctD);
+
+    document.getElementById('slider-water-deer').value = wd;
+    document.getElementById('slider-boar').value = bo;
+
+    document.getElementById('val-water-deer').textContent = `${pctD}%`;
+    document.getElementById('val-boar').textContent = `${pctB}%`;
+  }
+
+  _showSettlement(report) {
+    const modal = document.getElementById('modal-settlement');
+    document.getElementById('settle-title').textContent = report.isPractice
+      ? '연습 사격 결과'
+      : report.isBird
+        ? '주간 조류 포획 정산서'
+        : '야간 출동 정산서';
+
+    const tag = document.getElementById('settle-mode-tag');
+    tag.textContent = report.isPractice ? '연습게임' : report.isBird ? '조류 포획' : '야간 본게임';
+    tag.className = `status-tag ${report.isPractice ? '' : 'passed'}`;
+
+    const acc = report.shotsFired > 0 ? Math.round((report.hits / report.shotsFired) * 100) : 0;
+    document.getElementById('settle-subtitle').textContent =
+      `${report.mapName} · 사격 ${report.shotsFired}발 (명중률 ${acc}%) · 탐지 ${report.detectionsRecorded}회`;
+
+    const aCfg = this.balance.animals;
+    const speciesOrder = report.isBird
+      ? ['magpie', 'male_pheasant']
+      : report.isPractice
+        ? ['boar', 'water_deer', 'magpie']
+        : ['boar', 'water_deer'];
+
+    const capHtml = speciesOrder.map((id) => {
+      const cnt = report.captures[id] || 0;
+      const unitReward = report.isPractice
+        ? 0
+        : report.isBird
+          ? (this.balance.birdMode.rewards[id] || aCfg[id].reward)
+          : aCfg[id].reward;
+      const subtotal = cnt * unitReward;
+      return `
+        <div class="settle-row">
+          <span>${aCfg[id].name} 포획 <span class="muted mono">(${cnt}마리 × ${formatWon(unitReward)})</span></span>
+          <span class="mono">${formatWon(subtotal, !report.isPractice && subtotal > 0)}</span>
+        </div>
+      `;
+    }).join('');
+    document.getElementById('settle-captures').innerHTML = capHtml;
+
+    const dispatchLabel = report.isPractice
+      ? '연습모드 미적용'
+      : report.isBird
+        ? '주간 조류모드 미적용'
+        : report.hasActivity
+          ? '지급 완료 (활동 기록 확인)'
+          : '미지급 (사격·탐지 기록 없음)';
+
+    const penaltyRowHtml = !report.isPractice && !report.isBird && report.injuries > 0
+      ? `
+        <div class="settle-row">
+          <span>피격/위협 패널티 <span class="muted">(돌진 피격 ${report.injuries}회${report.injuryPenaltyCapped ? ' · 상한 적용' : ''})</span></span>
+          <span class="mono" style="color:var(--danger)">-${formatWon(report.injuryPenaltyTotal)}</span>
+        </div>
+        <div class="settle-row">
+          <span class="muted">피격 패널티 상한 적용 여부</span>
+          <span class="mono muted">${report.injuryPenaltyCapped ? `적용됨 (최대 -${formatWon(report.maxInjuryPenaltyPerSortie)})` : `미적용 (상한 ${formatWon(report.maxInjuryPenaltyPerSortie)} 이내)`}</span>
+        </div>
+      `
+      : (!report.isPractice && !report.isBird
+        ? `
+          <div class="settle-row">
+            <span class="muted">피격 패널티 상한 적용 여부</span>
+            <span class="mono muted">피격 없음 (상한 ${formatWon(report.maxInjuryPenaltyPerSortie)})</span>
+          </div>
+        `
+        : '');
+
+    const protectedDetailParts = ['deer', 'raccoon_dog', 'leopard_cat']
+      .filter((id) => (report.protectedCaptures?.[id] || 0) > 0)
+      .map((id) => `${aCfg[id].name} ${report.protectedCaptures[id]}`);
+
+    const protectedFineRowHtml = !report.isPractice && !report.isBird
+      ? `
+        <div class="settle-row">
+          <span>비허가 포획 벌금 <span class="muted">(${report.protectedKillCount > 0 ? `${report.protectedKillCount}건 · ${protectedDetailParts.join(', ')}` : '0건 · -1,000,000원/건'})</span></span>
+          <span class="mono" style="color:${report.protectedFineTotal > 0 ? 'var(--danger)' : 'var(--text-muted)'}">
+            ${report.protectedFineTotal > 0 ? `-${formatWon(report.protectedFineTotal)}` : '0원'}
+          </span>
+        </div>
+      `
+      : '';
+
+    document.getElementById('settle-ledger').innerHTML = `
+      <div class="settle-row">
+        <span>포획 보상 합계</span>
+        <span class="mono">${formatWon(report.captureReward, report.captureReward > 0)}</span>
+      </div>
+      <div class="settle-row">
+        <span>출동비 <span class="muted">(${dispatchLabel})</span></span>
+        <span class="mono">${formatWon(report.dispatchFeePaid, report.dispatchFeePaid > 0)}</span>
+      </div>
+      ${protectedFineRowHtml}
+      ${penaltyRowHtml}
+      <div class="settle-row">
+        <span>탄약 소모 <span class="muted">(${report.ammoName} ${report.shotsFired}발)</span></span>
+        <span class="mono" style="color:${report.ammoCostEstimate > 0 ? 'var(--danger)' : 'var(--text-muted)'}">
+          ${report.isPractice || report.isBird ? '무료 (0원)' : `-${formatWon(report.ammoCostEstimate)}`}
+        </span>
+      </div>
+    `;
+
+    const netEl = document.getElementById('settle-net-profit');
+    netEl.textContent = formatWon(report.netProfit, true);
+    netEl.className = `mono ${report.netProfit >= 0 ? 'pos' : 'neg'}`;
+
+    document.getElementById('settle-new-cash').textContent = report.cashFloored
+      ? `${formatWon(report.newCash)} (0원 하한선 적용)`
+      : formatWon(report.newCash);
+    modal.classList.remove('hidden');
+    this._renderTopBar();
+  }
+
+  _showAlert(title, message, primaryLabel = '확인', onPrimary = null, secondaryLabel = null) {
+    const modal = document.getElementById('modal-alert');
+    document.getElementById('alert-title').textContent = title;
+    document.getElementById('alert-message').textContent = message;
+
+    const btnP = document.getElementById('btn-alert-primary');
+    const btnS = document.getElementById('btn-alert-secondary');
+
+    btnP.textContent = primaryLabel;
+    btnP.onclick = () => {
+      sound.playClick();
+      modal.classList.add('hidden');
+      if (onPrimary) onPrimary();
+    };
+
+    if (secondaryLabel) {
+      btnS.textContent = secondaryLabel;
+      btnS.classList.remove('hidden');
+      btnS.onclick = () => {
+        sound.playClick();
+        modal.classList.add('hidden');
+      };
+    } else {
+      btnS.classList.add('hidden');
+    }
+
+    modal.classList.remove('hidden');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const app = new App();
+  app.init();
+});

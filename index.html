@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>아임 헌터 — 1인칭 유해야생동물 대응 시뮬레이션</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e151c'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%2335d07f' stroke-width='4'/%3E%3Cline x1='32' y1='8' x2='32' y2='22' stroke='%2335d07f' stroke-width='4'/%3E%3Cline x1='32' y1='42' x2='32' y2='56' stroke='%2335d07f' stroke-width='4'/%3E%3Cline x1='8' y1='32' x2='22' y2='32' stroke='%2335d07f' stroke-width='4'/%3E%3Cline x1='42' y1='32' x2='56' y2='32' stroke='%2335d07f' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23f05a5a'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Persistent Top Bar (hidden during active in-game HUD) -->
+    <header id="top-bar" class="top-bar">
+      <div class="top-bar-left">
+        <button id="btn-nav-profile" class="profile-chip" type="button" title="프로필 및 면허">
+          <span id="hud-avatar" class="avatar-badge">🤠</span>
+          <div class="profile-meta">
+            <span id="hud-player-name" class="player-name">신입 대원</span>
+            <span id="hud-license-badge" class="license-pill locked">미취득</span>
+          </div>
+        </button>
+      </div>
+      <div class="top-bar-right">
+        <div class="cash-pill" title="보유 현금">
+          <span class="cash-icon">₩</span>
+          <span id="hud-cash" class="mono">1,000,000</span>
+        </div>
+        <button id="btn-open-guide" class="icon-btn" type="button" aria-label="사용법 안내" title="사용법 안내">❓</button>
+        <button id="btn-sound-toggle" class="icon-btn" type="button" aria-label="사운드 토글" title="사운드 켜기/끄기">🔊</button>
+      </div>
+    </header>
+
+    <!-- Persistent Demo Mode Banner (shown only while Demo Preset is active) -->
+    <div id="demo-active-bar" class="demo-active-bar hidden">
+      <span>🎬 시연용 프리셋 활성 중 (일반 세이브 보호됨)</span>
+      <button id="btn-exit-demo-bar" class="btn btn-secondary sm" type="button">일반 세이브로 복귀</button>
+    </div>
+
+    <!-- Main Content Viewport -->
+    <main id="main-viewport" class="main-viewport">
+
+      <!-- SCREEN 1: PROFILE & LICENSE -->
+      <section id="screen-profile" class="screen active">
+        <div class="hero-banner">
+          <div class="hero-kicker">1인칭 유해야생동물 대응 시뮬레이션</div>
+          <h1 class="hero-title">아임 헌터</h1>
+          <p class="hero-desc">수렵면허 퀴즈 합격 후 장비를 세팅하고 야간 산악 구역으로 출동하세요.</p>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">대원 프로필 설정</h2>
+          <label class="field-label" for="input-player-name">대원 이름</label>
+          <input id="input-player-name" class="text-input" type="text" maxlength="14" placeholder="이름을 입력하세요 (예: 홍길동)" />
+
+          <div class="field-label mt-12">캐릭터 선택</div>
+          <div id="character-grid" class="character-grid"></div>
+        </div>
+
+        <div class="card license-card">
+          <div class="card-row-between">
+            <div>
+              <h2 class="card-title">수렵면허 필기시험</h2>
+              <p class="card-sub">10문항 중 <strong>60점 이상</strong> 합격 시 본게임 해금</p>
+            </div>
+            <span id="profile-license-status" class="status-tag locked">미합격</span>
+          </div>
+          <div id="profile-quiz-summary" class="quiz-mini-summary">최고 점수: 미응시</div>
+          <div class="btn-row mt-12">
+            <button id="btn-start-quiz" class="btn btn-primary full" type="button">수렵면허 퀴즈 응시</button>
+          </div>
+        </div>
+
+        <div class="card demo-card">
+          <div class="card-row-between">
+            <div>
+              <h2 class="card-title">🎬 시연용 프리셋</h2>
+              <p class="card-sub">베레타 · 페더럴 500발 · 상급 전술열화상(1km) · 정예 수렵견(4초) · 500만 원 즉시 체험 (기존 세이브 미훼손)</p>
+            </div>
+          </div>
+          <div class="btn-row mt-12">
+            <button id="btn-toggle-demo-profile" class="btn btn-secondary full" type="button">시연용 프리셋 전환</button>
+          </div>
+        </div>
+
+        <div class="btn-row sticky-bottom-actions">
+          <button id="btn-go-lobby" class="btn btn-accent full" type="button">작전 로비로 이동 →</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: LICENSE QUIZ -->
+      <section id="screen-quiz" class="screen">
+        <div class="quiz-header">
+          <button id="btn-quiz-exit" class="btn btn-ghost sm" type="button">← 나가기</button>
+          <div class="quiz-progress-wrap">
+            <span id="quiz-progress-text" class="mono">1 / 10</span>
+            <div class="progress-track">
+              <div id="quiz-progress-bar" class="progress-fill" style="width: 10%"></div>
+            </div>
+          </div>
+          <span id="quiz-score-live" class="mono badge-score">0점</span>
+        </div>
+
+        <div id="quiz-question-card" class="card quiz-card">
+          <div id="quiz-source" class="quiz-source">출처</div>
+          <h2 id="quiz-question-text" class="quiz-question">문항을 불러오는 중...</h2>
+          <div id="quiz-options" class="quiz-options"></div>
+        </div>
+
+        <div id="quiz-result-card" class="card quiz-result-card hidden">
+          <div id="quiz-result-icon" class="result-icon">🏅</div>
+          <h2 id="quiz-result-title" class="result-title">합격!</h2>
+          <p id="quiz-result-desc" class="result-desc"></p>
+          <div class="result-score-box">
+            <span class="label">최종 점수</span>
+            <span id="quiz-final-score" class="mono big-score">80점</span>
+          </div>
+          <div id="quiz-wrong-list-wrap" class="wrong-review-wrap hidden">
+            <h3 class="sub-heading">오답 노트 (클릭하여 해설 확인)</h3>
+            <div id="quiz-wrong-list" class="wrong-list"></div>
+          </div>
+          <div class="btn-row mt-16">
+            <button id="btn-quiz-retry" class="btn btn-secondary" type="button">재응시</button>
+            <button id="btn-quiz-done" class="btn btn-accent" type="button">작전 로비로</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: LOBBY (MODE / MAP / DIFFICULTY) -->
+      <section id="screen-lobby" class="screen">
+        <!-- Current Loadout Summary -->
+        <div class="card loadout-card">
+          <div class="card-row-between">
+            <h2 class="card-title">현재 출동 장비</h2>
+            <div class="btn-row">
+              <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button">🎬 시연 프리셋</button>
+              <button id="btn-open-shop-quick" class="btn btn-secondary sm" type="button">🛒 상점</button>
+            </div>
+          </div>
+          <div id="lobby-loadout-grid" class="loadout-grid"></div>
+        </div>
+
+        <!-- Mode Selector -->
+        <div class="segmented-tabs three-col" role="tablist">
+          <button id="tab-mode-main" class="seg-tab active" type="button" data-mode="main">🌙 야간 본게임</button>
+          <button id="tab-mode-bird" class="seg-tab" type="button" data-mode="bird">🐦 조류(주간)</button>
+          <button id="tab-mode-practice" class="seg-tab" type="button" data-mode="practice">🎯 연습</button>
+        </div>
+
+        <!-- MAIN GAME PANEL -->
+        <div id="panel-main-mode" class="mode-panel">
+          <div id="main-lock-banner" class="alert-banner warning hidden">
+            <div>
+              <strong>수렵면허 미취득</strong>
+              <p>수렵면허 퀴즈 60점 이상 합격 시 본게임 야간 출동이 해금됩니다.</p>
+            </div>
+            <button id="btn-unlock-quiz" class="btn btn-primary sm" type="button">시험 보기</button>
+          </div>
+
+          <div class="card">
+            <div class="card-row-between">
+              <h3 class="card-title">출동 산악 구역 선택 (5개 구역)</h3>
+              <span class="night-tag">🌙 야간 고정</span>
+            </div>
+            <div id="map-list" class="map-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-row-between">
+              <h3 class="card-title">유해동물 개체수 비율 (야간)</h3>
+              <span class="card-sub">까치는 주간 조류 모드 분리</span>
+            </div>
+            <div id="ratio-presets" class="preset-chips"></div>
+            <div class="slider-group">
+              <div class="slider-row">
+                <label for="slider-water-deer">🦌 고라니 <span id="val-water-deer" class="mono">62%</span></label>
+                <input id="slider-water-deer" type="range" min="15" max="85" value="62" />
+              </div>
+              <div class="slider-row">
+                <label for="slider-boar">🐗 멧돼지 <span id="val-boar" class="mono">38%</span></label>
+                <input id="slider-boar" type="range" min="15" max="85" value="38" />
+              </div>
+            </div>
+          </div>
+
+          <div class="card briefing-card">
+            <h3 class="card-title">📋 야간 출현 개체 식별 브리핑</h3>
+            <p class="card-sub">인게임에서는 허가·비허가 라벨이 표시되지 않습니다. 외형·실루엣·움직임으로 구분하세요.</p>
+            <div class="briefing-grid mt-8">
+              <div class="briefing-col ok">
+                <strong>허가 유해조수</strong>
+                <span>🐗 멧돼지 (20만원 · 대형/돌진)</span>
+                <span>🦌 고라니 (5만원 · 뿔 없음/은폐)</span>
+              </div>
+              <div class="briefing-col warn">
+                <strong>비허가 보호종 (-100만원)</strong>
+                <span>🦌 사슴 (가지 뿔 윤곽)</span>
+                <span>🦝 너구리 (둥근 체형/풍성한 꼬리)</span>
+                <span>🐆 삵 (소형 날렵/긴 꼬리)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="info-note">
+            <span>💡</span>
+            <p>본게임 출동비 <strong>20,000원</strong>은 최소 1회 이상 사격 또는 탐지 활동 기록 시 정산 시점에 1회 지급됩니다.</p>
+          </div>
+
+          <button id="btn-deploy-main" class="btn btn-accent full lg" type="button">🌙 야간 작전 출동</button>
+        </div>
+
+        <!-- DAYTIME BIRD MODE PANEL -->
+        <div id="panel-bird-mode" class="mode-panel hidden">
+          <div class="card">
+            <div class="card-row-between">
+              <h3 class="card-title">☀️ 주간 공기총 조류 포획</h3>
+              <span class="status-tag passed">기본 공기총 지급</span>
+            </div>
+            <p class="card-sub">주간 개활지에서 기본 지급 <strong>4.5mm 공기총(납탄 40발)</strong>으로 유해 조류를 포획합니다. 착지·경계·이륙 타이밍을 노리세요.</p>
+            <div class="briefing-grid mt-12">
+              <div class="briefing-col ok">
+                <strong>🐦 까치</strong>
+                <span>보상금 10,000원</span>
+                <span>소형 · 착지 후 고속 이륙</span>
+              </div>
+              <div class="briefing-col ok">
+                <strong>🐓 수꿩</strong>
+                <span>보상금 30,000원</span>
+                <span>긴 꼬리 · 경계 후 급이륙</span>
+              </div>
+            </div>
+          </div>
+          <button id="btn-deploy-bird" class="btn btn-accent full lg" type="button">☀️ 주간 조류 포획 출동</button>
+        </div>
+
+        <!-- PRACTICE GAME PANEL -->
+        <div id="panel-practice-mode" class="mode-panel hidden">
+          <div class="card">
+            <h3 class="card-title">종별 사격 연습 모드</h3>
+            <p class="card-sub">탄약은 <strong>무료·무제한</strong> 지급되며 포획 보상금은 지급되지 않습니다. 총기 반동과 탄속, 까치 비행 판정을 연습하세요.</p>
+            <div id="practice-species-grid" class="species-grid mt-12"></div>
+          </div>
+          <button id="btn-deploy-practice" class="btn btn-primary full lg" type="button">🎯 연습 사격장 입장</button>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: SHOP -->
+      <section id="screen-shop" class="screen">
+        <div class="shop-tabs">
+          <button class="shop-tab active" data-cat="weapons" type="button">총기</button>
+          <button class="shop-tab" data-cat="ammo" type="button">실탄 (100발)</button>
+          <button class="shop-tab" data-cat="gear" type="button">특수장비</button>
+        </div>
+
+        <!-- Comparison & Detail Card -->
+        <div id="shop-compare-card" class="card compare-card"></div>
+
+        <!-- Item List -->
+        <div id="shop-item-list" class="shop-item-list"></div>
+      </section>
+
+      <!-- SCREEN 5: IN-GAME 1ST-PERSON HUD -->
+      <section id="screen-game" class="screen game-screen">
+        <canvas id="game-canvas" class="game-canvas"></canvas>
+        <div id="threat-vignette" class="threat-vignette hidden"></div>
+        <div id="damage-flash" class="damage-flash hidden"></div>
+
+        <!-- Boar Charge Threat Banner -->
+        <div id="charge-banner" class="charge-banner hidden">
+          <span>⚠️ 멧돼지 돌진! 제압하세요</span>
+          <span id="charge-timer" class="mono">3.8s</span>
+        </div>
+
+        <!-- HUD Top Row -->
+        <div class="hud-top">
+          <div class="hud-top-left">
+            <div class="hud-pill-row">
+              <span id="game-mode-badge" class="hud-badge night">야간 출동</span>
+              <span id="game-timer" class="hud-badge mono">01:30</span>
+            </div>
+            <div id="game-zone-name" class="hud-zone-title">북한산 북부 능선</div>
+            <div class="hud-telemetry-mini">
+              <span id="hud-vision-range" class="mono">시야 200m</span>
+              <span id="hud-activity-status" class="activity-dot">활동 대기</span>
+            </div>
+          </div>
+
+          <div class="hud-top-right">
+            <div class="radar-box">
+              <canvas id="radar-canvas" width="92" height="92"></canvas>
+              <div id="radar-ping-label" class="radar-label mono">핑 12s</div>
+              <div id="radar-dog-badge" class="dog-badge hidden">🐕 6s</div>
+            </div>
+            <div id="hud-azimuth" class="azimuth-badge mono hidden">방위 +0°</div>
+            <div class="hud-action-mini-row">
+              <button id="btn-game-guide" class="hud-guide-btn" type="button" title="사용법">?</button>
+              <button id="btn-game-retreat" class="hud-exit-btn" type="button">철수/정산</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Combat Feed / Target Telemetry -->
+        <div id="hud-target-info" class="hud-target-info hidden">
+          <span id="hud-target-name">멧돼지</span>
+          <span id="hud-target-dist" class="mono">140m</span>
+          <span id="hud-target-chance" class="mono">명중 74%</span>
+        </div>
+
+        <div id="hud-toast-stack" class="hud-toast-stack"></div>
+
+        <!-- Reload Progress Bar -->
+        <div id="hud-reload-wrap" class="hud-reload-wrap hidden">
+          <div class="reload-label">재장전 중... <span id="hud-reload-sec" class="mono">1.8s</span></div>
+          <div class="reload-track">
+            <div id="hud-reload-fill" class="reload-fill"></div>
+          </div>
+        </div>
+
+        <!-- HUD Bottom Controls -->
+        <div class="hud-bottom">
+          <div class="hud-controls-left">
+            <div class="toggle-row compact">
+              <button id="btn-thermal-toggle" class="hud-ctl-btn compact thermal-btn" type="button">🌡️ 열화상<small>OFF</small></button>
+              <button id="btn-scope-toggle" class="hud-ctl-btn compact" type="button">🔭 배율<small>1x</small></button>
+            </div>
+            <div id="jog-shuttle" class="jog-shuttle" aria-label="조그셔틀 이동 및 회전 컨트롤">
+              <button id="jog-up" class="jog-btn jog-up" type="button" data-jog="up" title="전진 (W/↑)">▲</button>
+              <button id="jog-left" class="jog-btn jog-left" type="button" data-jog="left" title="좌회전 (A/←)">◀</button>
+              <div class="jog-center">이동</div>
+              <button id="jog-right" class="jog-btn jog-right" type="button" data-jog="right" title="우회전 (D/→)">▶</button>
+              <button id="jog-down" class="jog-btn jog-down" type="button" data-jog="down" title="후퇴 (S/↓)">▼</button>
+            </div>
+          </div>
+
+          <div class="hud-controls-right">
+            <div class="ammo-readout">
+              <div id="hud-weapon-name" class="weapon-mini">레밍턴 · 풍산</div>
+              <div class="ammo-count-line mono">
+                <span id="hud-mag-count">5</span><span class="ammo-sep">/</span><span id="hud-reserve-count">100</span>
+              </div>
+            </div>
+            <div class="fire-row">
+              <button id="btn-reload" class="hud-reload-btn" type="button">↻ 장전</button>
+              <button id="btn-fire" class="hud-fire-btn" type="button">발사</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation (hidden in game & quiz) -->
+    <nav id="bottom-nav" class="bottom-nav">
+      <button class="nav-item active" data-screen="profile" type="button">
+        <span class="nav-icon">🪪</span>
+        <span class="nav-label">프로필·면허</span>
+      </button>
+      <button class="nav-item" data-screen="lobby" type="button">
+        <span class="nav-icon">🎯</span>
+        <span class="nav-label">출동 로비</span>
+      </button>
+      <button class="nav-item" data-screen="shop" type="button">
+        <span class="nav-icon">🛒</span>
+        <span class="nav-label">장비 상점</span>
+      </button>
+    </nav>
+
+    <!-- MODAL: QUIZ WRONG ANSWER EXPLANATION -->
+    <div id="modal-quiz-explain" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span id="explain-badge" class="status-tag danger">오답 해설</span>
+          <span id="explain-source" class="quiz-source-inline"></span>
+        </div>
+        <h3 id="explain-question" class="modal-question"></h3>
+        <div class="explain-answers">
+          <div class="ans-row wrong"><span>내 선택:</span> <strong id="explain-user-ans"></strong></div>
+          <div class="ans-row correct"><span>정답:</span> <strong id="explain-correct-ans"></strong></div>
+        </div>
+        <div class="explain-body">
+          <div class="explain-label">해설</div>
+          <p id="explain-text"></p>
+        </div>
+        <button id="btn-explain-close" class="btn btn-primary full mt-16" type="button">확인 및 계속</button>
+      </div>
+    </div>
+
+    <!-- MODAL: MISSION SETTLEMENT -->
+    <div id="modal-settlement" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card settlement-card">
+        <div class="modal-header">
+          <h3 id="settle-title" class="modal-title">야간 출동 정산서</h3>
+          <span id="settle-mode-tag" class="status-tag">본게임</span>
+        </div>
+        <p id="settle-subtitle" class="card-sub"></p>
+
+        <div id="settle-captures" class="settle-section"></div>
+
+        <div class="settle-divider"></div>
+
+        <div id="settle-ledger" class="settle-ledger"></div>
+
+        <div class="settle-net-box">
+          <span>최종 순수익</span>
+          <strong id="settle-net-profit" class="mono">+0원</strong>
+        </div>
+
+        <div class="settle-balance-row">
+          <span>정산 후 보유 현금</span>
+          <span id="settle-new-cash" class="mono">1,000,000원</span>
+        </div>
+
+        <div class="btn-row mt-16">
+          <button id="btn-settle-shop" class="btn btn-secondary" type="button">장비 상점</button>
+          <button id="btn-settle-lobby" class="btn btn-accent" type="button">로비로 복귀</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: IN-GAME GUIDE -->
+    <div id="modal-guide" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card guide-card">
+        <div class="modal-header">
+          <h3 class="modal-title">📖 아임 헌터 사용법 안내</h3>
+          <button id="btn-guide-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+        <div class="guide-tabs mt-12">
+          <button class="guide-tab active" data-gtab="controls" type="button">조작법</button>
+          <button class="guide-tab" data-gtab="modes" type="button">모드·정산</button>
+          <button class="guide-tab" data-gtab="identify" type="button">식별 팁</button>
+        </div>
+        <div id="guide-panel-controls" class="guide-panel mt-12">
+          <ul class="guide-list">
+            <li><strong>조준 이동:</strong> 화면을 터치·마우스 드래그하여 시야를 회전합니다.</li>
+            <li><strong>조그셔틀(좌측 하단):</strong> <code>▲/▼</code> 전진·후퇴(거리 조절), <code>◀/▶</code> 좌우 회전(PC: <code>WASD</code>/방향키).</li>
+            <li><strong>전술 장비:</strong> <code>🌡️ 열화상</code>(T)으로 야간 시야 확장, <code>🔭 배율</code>(Z)로 2x 정밀 조준.</li>
+            <li><strong>사격·장전:</strong> 우측 하단 <code>발사</code>(Space), <code>↻ 장전</code>(R). 근접할수록 명중률↑, 도주·돌진 위험↑.</li>
+          </ul>
+        </div>
+        <div id="guide-panel-modes" class="guide-panel mt-12 hidden">
+          <ul class="guide-list">
+            <li><strong>🌙 야간 본게임:</strong> 5개 산악 구역 야간 출동. 사격·탐지 1회 이상 기록 시 출동비 <strong>+20,000원</strong>(1회) 지급.</li>
+            <li><strong>위험·패널티:</strong> 멧돼지 돌진 피격 <strong>-50,000원/회</strong>(출동당 상한 <strong>-100,000원</strong>), 비허가 포획 벌금 <strong>-1,000,000원/건</strong>, 보유 현금 <strong>0원 하한선</strong>.</li>
+            <li><strong>☀️ 주간 조류 포획:</strong> 기본 공기총(납탄 무료)으로 <strong>까치(10,000원)</strong>·<strong>수꿩(30,000원)</strong> 착지/이륙 포획.</li>
+            <li><strong>🎯 연습모드 &amp; 🎬 시연 프리셋:</strong> 연습모드는 무료 무제한 탄약, 시연 프리셋은 기존 세이브를 보존한 채 최고급 장비 즉시 체험.</li>
+          </ul>
+        </div>
+        <div id="guide-panel-identify" class="guide-panel mt-12 hidden">
+          <ul class="guide-list">
+            <li><strong>인게임 무라벨 원칙:</strong> 실전에서는 허가/비허가 텍스트가 표시되지 않습니다. 외형과 움직임으로 구분하세요.</li>
+            <li><strong>허가 대상:</strong> 🐗 <strong>멧돼지</strong>(육중한 체형·엄니·근접 돌진, 20만원), 🦌 <strong>고라니</strong>(소형·뿔 없음·수풀 저자세, 5만원).</li>
+            <li><strong>비허가 보호종(-100만원):</strong> 🦌 <strong>사슴</strong>(큰 직립 체격·엉덩이 흰털 반점·큰 가지뿔), 🦝 <strong>너구리</strong>(둥근 체형·풍성한 꼬리), 🐆 <strong>삵</strong>(소형 날렵·긴 곡선 꼬리).</li>
+          </ul>
+        </div>
+        <div class="btn-row mt-16">
+          <button id="btn-guide-tutorial" class="btn btn-secondary" type="button">30초 요약 보기</button>
+          <button id="btn-guide-close" class="btn btn-accent full" type="button">확인</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: 30-SECOND 3-STEP ONBOARDING TUTORIAL -->
+    <div id="modal-tutorial" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card tutorial-card">
+        <div class="modal-header">
+          <span class="status-tag passed">30초 핵심 가이드</span>
+          <span id="tut-step-badge" class="mono quiz-source-inline">1 / 3</span>
+        </div>
+        <div id="tut-body" class="tut-body mt-12"></div>
+        <div class="tut-dots" id="tut-dots">
+          <span class="tut-dot active"></span>
+          <span class="tut-dot"></span>
+          <span class="tut-dot"></span>
+        </div>
+        <label class="tut-checkbox-row mt-12">
+          <input id="chk-tut-hide" type="checkbox" checked />
+          <span>다시 보지 않기 (상단 ❓ 버튼에서 언제든 다시 열 수 있습니다)</span>
+        </label>
+        <div class="btn-row mt-12">
+          <button id="btn-tut-prev" class="btn btn-secondary" type="button">이전</button>
+          <button id="btn-tut-next" class="btn btn-accent full" type="button">다음 →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: ALERT / CONFIRM -->
+    <div id="modal-alert" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h3 id="alert-title" class="modal-title">안내</h3>
+        <p id="alert-message" class="card-sub mt-8"></p>
+        <div class="btn-row mt-16">
+          <button id="btn-alert-secondary" class="btn btn-secondary hidden" type="button">취소</button>
+          <button id="btn-alert-primary" class="btn btn-primary full" type="button">확인</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

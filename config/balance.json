@@ -1,0 +1,650 @@
+{
+  "meta": {
+    "gameTitle": "아임 헌터",
+    "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
+    "version": "1.6.0",
+    "currencyUnit": "원"
+  },
+  "economy": {
+    "startingCash": 1000000,
+    "dispatchFee": 20000,
+    "dispatchFeeRequiresActivity": true,
+    "injuryPenalty": 50000,
+    "maxInjuryPenaltyPerSortie": 100000,
+    "protectedFine": 1000000,
+    "minCashFloor": 0,
+    "practiceAmmoFree": true,
+    "practiceRewardMultiplier": 0
+  },
+  "demoPreset": {
+    "playerName": "시연 대원 (DEMO)",
+    "cash": 5000000,
+    "weaponId": "beretta",
+    "ammoId": "federal",
+    "ammoCount": 500,
+    "thermalId": "thermal_t3",
+    "dogId": "dog_t3",
+    "licensePassed": true
+  },
+  "quiz": {
+    "questionCount": 10,
+    "pointsPerQuestion": 10,
+    "passScore": 60,
+    "shuffleQuestions": true,
+    "shuffleOptions": true
+  },
+  "visionAndDetection": {
+    "mainGameAlwaysNight": true,
+    "baseNightVisionMeters": 200,
+    "thermalVisionMeters": 1000,
+    "basePingIntervalSec": 12,
+    "pingBlipDurationSec": 4.2,
+    "radarMaxDisplayMeters": 1000,
+    "heartbeatTriggerMeters": 125
+  },
+  "characters": [
+    {
+      "id": "ranger_kim",
+      "name": "김태호 반장",
+      "role": "베테랑 유해조수 구제단",
+      "avatar": "🤠",
+      "bio": "산악 야간 추적 경력 15년. 침착한 호흡과 안전 수칙 준수가 강점."
+    },
+    {
+      "id": "hunter_han",
+      "name": "한서연 대원",
+      "role": "정밀 사격 전문가",
+      "avatar": "🎯",
+      "bio": "표적 거리 계산과 탄도 보정에 능숙한 기동 대응 요원."
+    },
+    {
+      "id": "scout_park",
+      "name": "박도윤 정찰관",
+      "role": "야간 정찰 및 수렵견 핸들러",
+      "avatar": "🧭",
+      "bio": "열화상 장비와 수렵견 운용에 특화된 산림 보호 대원."
+    }
+  ],
+  "weapons": [
+    {
+      "id": "remington",
+      "name": "레밍턴",
+      "fullName": "레밍턴 870 필드",
+      "price": 0,
+      "defaultOwned": true,
+      "magSize": 5,
+      "description": "기본 지급되는 견고한 범용 수렵용 샷건. 균형 잡힌 기본 성능을 제공합니다.",
+      "stats": {
+        "recoilControl": 55,
+        "reloadSpeed": 55,
+        "aimStability": 60
+      },
+      "gameplay": {
+        "recoilKickPx": 48,
+        "recoilRecoveryRate": 3.4,
+        "reloadDurationSec": 2.45,
+        "swayAmplitudePx": 18,
+        "swayFrequencyHz": 1.35,
+        "fireCooldownSec": 0.65
+      }
+    },
+    {
+      "id": "benelli",
+      "name": "베넬리",
+      "fullName": "베넬리 M2 택티컬",
+      "price": 1000000,
+      "defaultOwned": false,
+      "magSize": 6,
+      "description": "우수한 반동 제어와 빠른 재장전 속도를 갖춘 중급 반자동 산탄총.",
+      "stats": {
+        "recoilControl": 78,
+        "reloadSpeed": 80,
+        "aimStability": 78
+      },
+      "gameplay": {
+        "recoilKickPx": 28,
+        "recoilRecoveryRate": 5.0,
+        "reloadDurationSec": 1.65,
+        "swayAmplitudePx": 10.5,
+        "swayFrequencyHz": 1.05,
+        "fireCooldownSec": 0.48
+      }
+    },
+    {
+      "id": "beretta",
+      "name": "베레타",
+      "fullName": "베레타 A400 익스트림",
+      "price": 2000000,
+      "defaultOwned": false,
+      "magSize": 7,
+      "description": "최상급 반동 억제와 정밀 조준 안정감을 자랑하는 프로 구제용 총기.",
+      "stats": {
+        "recoilControl": 92,
+        "reloadSpeed": 90,
+        "aimStability": 94
+      },
+      "gameplay": {
+        "recoilKickPx": 15,
+        "recoilRecoveryRate": 6.8,
+        "reloadDurationSec": 1.25,
+        "swayAmplitudePx": 5.2,
+        "swayFrequencyHz": 0.85,
+        "fireCooldownSec": 0.36
+      }
+    }
+  ],
+  "ammo": [
+    {
+      "id": "poongsan",
+      "name": "풍산",
+      "fullName": "풍산 실탄 (100발)",
+      "packSize": 100,
+      "price": 300000,
+      "description": "가성비가 뛰어난 국산 표준 실탄. 근중거리 대응에 적합합니다.",
+      "stats": {
+        "effectiveRange": 60,
+        "effectiveRangeMeters": 120,
+        "stoppingPower": 65,
+        "muzzleVelocity": 65
+      },
+      "gameplay": {
+        "baseDamage": 65,
+        "velocityMps": 390,
+        "hitBonus": 0.0
+      }
+    },
+    {
+      "id": "remington_ammo",
+      "name": "레밍턴",
+      "fullName": "레밍턴 실탄 (100발)",
+      "packSize": 100,
+      "price": 500000,
+      "description": "넓어진 유효 살상범위와 탄속으로 야간 중장거리 포획률을 높여줍니다.",
+      "stats": {
+        "effectiveRange": 80,
+        "effectiveRangeMeters": 170,
+        "stoppingPower": 80,
+        "muzzleVelocity": 82
+      },
+      "gameplay": {
+        "baseDamage": 85,
+        "velocityMps": 480,
+        "hitBonus": 0.08
+      }
+    },
+    {
+      "id": "federal",
+      "name": "페더럴",
+      "fullName": "페더럴 프리미엄 (100발)",
+      "packSize": 100,
+      "price": 700000,
+      "description": "최고 수준의 유효 사거리(220m), 저지력, 탄속을 제공하는 최상위 실탄.",
+      "stats": {
+        "effectiveRange": 95,
+        "effectiveRangeMeters": 220,
+        "stoppingPower": 95,
+        "muzzleVelocity": 95
+      },
+      "gameplay": {
+        "baseDamage": 115,
+        "velocityMps": 560,
+        "hitBonus": 0.15
+      }
+    }
+  ],
+  "gear": {
+    "thermal": [
+      {
+        "id": "thermal_t1",
+        "tier": 1,
+        "name": "보급형 단안경",
+        "category": "thermal",
+        "price": 600000,
+        "icon": "🔭",
+        "rangeMeters": 350,
+        "maskMode": "monocular",
+        "stats": {
+          "rangeScore": 35,
+          "clarityScore": 52,
+          "tacticalAssist": 35
+        },
+        "effectLabel": "탐지 350m · 중앙 원형 열화상 마스크",
+        "description": "입문용 야간 열화상 단안경. 조준 중앙의 원형 시야 내부를 열화상으로 투시합니다."
+      },
+      {
+        "id": "thermal_t2",
+        "tier": 2,
+        "name": "중급형 스코프",
+        "category": "thermal",
+        "price": 1800000,
+        "icon": "🌡️",
+        "rangeMeters": 650,
+        "maskMode": "full_trail",
+        "stats": {
+          "rangeScore": 65,
+          "clarityScore": 78,
+          "tacticalAssist": 70
+        },
+        "effectLabel": "탐지 650m · 전체 화면 열화상 + 이동 궤적 잔상",
+        "description": "전 화면 열화상 투시와 목표물 이동 궤적 잔상을 표시해 야간 추적력을 대폭 높입니다."
+      },
+      {
+        "id": "thermal_t3",
+        "tier": 3,
+        "name": "상급형 전술열화상",
+        "category": "thermal",
+        "price": 4500000,
+        "icon": "🔥",
+        "rangeMeters": 1000,
+        "maskMode": "tactical_id",
+        "stats": {
+          "rangeScore": 100,
+          "clarityScore": 98,
+          "tacticalAssist": 98
+        },
+        "effectLabel": "탐지 1,000m · 고대비 실루엣 강조 + 이동 궤적",
+        "description": "최장 1km 야간 탐지와 고대비 열원 실루엣 강조·이동 궤적을 제공해 외형 식별을 돕습니다."
+      }
+    ],
+    "dog": [
+      {
+        "id": "dog_t1",
+        "tier": 1,
+        "name": "훈련견",
+        "category": "dog",
+        "price": 500000,
+        "icon": "🐕",
+        "pingIntervalSec": 9,
+        "features": ["direction_ping"],
+        "stats": {
+          "pingSpeedScore": 45,
+          "trackingScore": 50,
+          "alertScore": 40
+        },
+        "effectLabel": "핑 주기 9초 · 기본 방향 핑",
+        "description": "기본 훈련을 마친 보조 수렵견. 탐지 핑 주기를 12초에서 9초로 단축합니다."
+      },
+      {
+        "id": "dog_t2",
+        "tier": 2,
+        "name": "추적견",
+        "category": "dog",
+        "price": 1500000,
+        "icon": "🐕‍🦺",
+        "pingIntervalSec": 6,
+        "features": ["direction_ping", "azimuth", "approach_bark"],
+        "stats": {
+          "pingSpeedScore": 75,
+          "trackingScore": 78,
+          "alertScore": 75
+        },
+        "effectLabel": "핑 주기 6초 · 방위각 표시 + 접근 짖음 경고",
+        "description": "목표물 방위각을 HUD에 표시하고 개체가 근접하면 경고 짖음으로 위험을 알립니다."
+      },
+      {
+        "id": "dog_t3",
+        "tier": 3,
+        "name": "정예 수렵견",
+        "category": "dog",
+        "price": 3500000,
+        "icon": "🐺",
+        "pingIntervalSec": 4,
+        "features": ["direction_ping", "azimuth", "approach_bark", "continuous_track", "charge_alert"],
+        "stats": {
+          "pingSpeedScore": 98,
+          "trackingScore": 98,
+          "alertScore": 98
+        },
+        "effectLabel": "핑 주기 4초 · 연속 추적 + 돌진 타이밍 알림",
+        "description": "4초 초고속 핑과 실시간 연속 추적, 멧돼지 돌진 직전 타이밍 경보를 제공합니다."
+      }
+    ]
+  },
+  "birdMode": {
+    "name": "주간 조류 포획 (공기총)",
+    "durationSec": 75,
+    "density": 4,
+    "initialSpawnCount": 2,
+    "spawnIntervalSec": 5.5,
+    "dispatchFee": 0,
+    "airRifle": {
+      "id": "air_rifle_default",
+      "name": "기본 공기총",
+      "fullName": "기본 지급 4.5mm 공기총",
+      "magSize": 8,
+      "startingPellets": 40,
+      "pelletUnitCost": 0,
+      "stats": {
+        "recoilControl": 88,
+        "reloadSpeed": 85,
+        "aimStability": 86
+      },
+      "gameplay": {
+        "recoilKickPx": 12,
+        "recoilRecoveryRate": 7.0,
+        "reloadDurationSec": 1.3,
+        "swayAmplitudePx": 7.5,
+        "swayFrequencyHz": 0.95,
+        "fireCooldownSec": 0.35
+      }
+    },
+    "airPellet": {
+      "id": "air_pellet",
+      "name": "공기총 납탄",
+      "price": 0,
+      "packSize": 40,
+      "stats": {
+        "effectiveRange": 75,
+        "effectiveRangeMeters": 110,
+        "stoppingPower": 55,
+        "muzzleVelocity": 84
+      },
+      "gameplay": {
+        "baseDamage": 45,
+        "velocityMps": 490,
+        "hitBonus": 0.08
+      }
+    },
+    "speciesWeights": {
+      "magpie": 55,
+      "male_pheasant": 45
+    },
+    "rewards": {
+      "magpie": 10000,
+      "male_pheasant": 30000
+    }
+  },
+  "animals": {
+    "boar": {
+      "id": "boar",
+      "name": "멧돼지",
+      "isProtected": false,
+      "reward": 200000,
+      "fine": 0,
+      "hp": 140,
+      "baseHitRadius": 36,
+      "speedDegPerSec": 7.0,
+      "fleeSpeedDegPerSec": 20.0,
+      "baseFleeChance": 0.22,
+      "closeFleeMultiplier": 1.75,
+      "chargeTriggerMeters": 115,
+      "chargeChance": 0.42,
+      "chargeDurationSec": 3.8,
+      "chargeApproachSpeedMps": 24,
+      "airborne": false,
+      "isSmallFastException": false,
+      "minSpawnDist": 85,
+      "maxSpawnDist": 560,
+      "practiceSpawnDist": [75, 160],
+      "color": "#5d473a",
+      "thermalColor": "#ff6a00",
+      "tacticalHint": "고위험 · 근접 돌진 주의",
+      "description": "높은 체력과 저지력 요구. 근접 시 돌진 패턴 발동. 포획 시 200,000원."
+    },
+    "water_deer": {
+      "id": "water_deer",
+      "name": "고라니",
+      "isProtected": false,
+      "reward": 50000,
+      "fine": 0,
+      "hp": 75,
+      "baseHitRadius": 26,
+      "speedDegPerSec": 10.0,
+      "fleeSpeedDegPerSec": 26.0,
+      "baseFleeChance": 0.34,
+      "closeFleeMultiplier": 2.3,
+      "zigzagIntervalSec": 2.0,
+      "airborne": false,
+      "isSmallFastException": false,
+      "minSpawnDist": 70,
+      "maxSpawnDist": 500,
+      "practiceSpawnDist": [70, 150],
+      "color": "#8a6d4b",
+      "thermalColor": "#ffaa22",
+      "tacticalHint": "민첩 · 지그재그 은폐 기동",
+      "description": "지그재그 회피와 수목 은폐 기동을 수행합니다. 포획 시 50,000원."
+    },
+    "magpie": {
+      "id": "magpie",
+      "name": "까치",
+      "isProtected": false,
+      "reward": 10000,
+      "fine": 0,
+      "hp": 35,
+      "baseHitRadius": 16,
+      "speedDegPerSec": 18.0,
+      "fleeSpeedDegPerSec": 34.0,
+      "baseFleeChance": 0.30,
+      "closeFleeMultiplier": 1.8,
+      "zigzagIntervalSec": 1.4,
+      "airborne": true,
+      "isSmallFastException": true,
+      "airborneHitPenalty": 0.22,
+      "minSpawnDist": 48,
+      "maxSpawnDist": 145,
+      "practiceSpawnDist": [50, 120],
+      "color": "#263238",
+      "thermalColor": "#fff176",
+      "tacticalHint": "소형 · 고속 지그재그 비행",
+      "description": "주간 조류 포획 대상. 착지·경계 후 고속 이륙합니다. 포획 시 10,000원."
+    },
+    "male_pheasant": {
+      "id": "male_pheasant",
+      "name": "수꿩",
+      "isProtected": false,
+      "reward": 30000,
+      "fine": 0,
+      "hp": 45,
+      "baseHitRadius": 22,
+      "speedDegPerSec": 13.5,
+      "fleeSpeedDegPerSec": 31.0,
+      "baseFleeChance": 0.35,
+      "closeFleeMultiplier": 2.1,
+      "zigzagIntervalSec": 1.7,
+      "airborne": true,
+      "isSmallFastException": false,
+      "airborneHitPenalty": 0.14,
+      "minSpawnDist": 52,
+      "maxSpawnDist": 155,
+      "practiceSpawnDist": [55, 130],
+      "color": "#2e6f40",
+      "thermalColor": "#ffca28",
+      "tacticalHint": "주간 조류 · 착지 후 급이륙",
+      "description": "화려한 깃털과 긴 꼬리를 가진 주간 조류. 경계 시 수직 이륙합니다. 포획 시 30,000원."
+    },
+    "deer": {
+      "id": "deer",
+      "name": "사슴",
+      "isProtected": true,
+      "reward": 0,
+      "fine": 1000000,
+      "hp": 80,
+      "baseHitRadius": 32,
+      "speedDegPerSec": 9.5,
+      "fleeSpeedDegPerSec": 25.0,
+      "baseFleeChance": 0.32,
+      "closeFleeMultiplier": 2.1,
+      "zigzagIntervalSec": 2.2,
+      "airborne": false,
+      "isSmallFastException": false,
+      "minSpawnDist": 80,
+      "maxSpawnDist": 460,
+      "practiceSpawnDist": [80, 150],
+      "color": "#947452",
+      "thermalColor": "#ffb74d",
+      "tacticalHint": "비허가 보호대상 · 사격 금지",
+      "description": "고라니와 유사한 체형과 이동 속도(뿔 윤곽 구분). 오인 포획 시 벌금 1,000,000원."
+    },
+    "raccoon_dog": {
+      "id": "raccoon_dog",
+      "name": "너구리",
+      "isProtected": true,
+      "reward": 0,
+      "fine": 1000000,
+      "hp": 60,
+      "baseHitRadius": 22,
+      "speedDegPerSec": 6.5,
+      "fleeSpeedDegPerSec": 18.0,
+      "baseFleeChance": 0.28,
+      "closeFleeMultiplier": 1.85,
+      "zigzagIntervalSec": 2.4,
+      "airborne": false,
+      "isSmallFastException": false,
+      "minSpawnDist": 65,
+      "maxSpawnDist": 380,
+      "practiceSpawnDist": [65, 130],
+      "color": "#5f5852",
+      "thermalColor": "#ffd54f",
+      "tacticalHint": "비허가 야행성 · 사격 금지",
+      "description": "수풀 경계를 이동하며 시선을 분산시키는 중형 야행성 개체. 오인 포획 시 벌금 1,000,000원."
+    },
+    "leopard_cat": {
+      "id": "leopard_cat",
+      "name": "삵",
+      "isProtected": true,
+      "reward": 0,
+      "fine": 1000000,
+      "hp": 50,
+      "baseHitRadius": 19,
+      "speedDegPerSec": 13.0,
+      "fleeSpeedDegPerSec": 28.0,
+      "baseFleeChance": 0.36,
+      "closeFleeMultiplier": 2.2,
+      "zigzagIntervalSec": 1.65,
+      "airborne": false,
+      "isSmallFastException": false,
+      "minSpawnDist": 60,
+      "maxSpawnDist": 360,
+      "practiceSpawnDist": [60, 120],
+      "color": "#7b6543",
+      "thermalColor": "#ffe082",
+      "tacticalHint": "비허가 멸종위기종 · 사격 금지",
+      "description": "소형·민첩 보호종으로 식별 난이도가 높습니다. 오인 포획 시 벌금 1,000,000원."
+    }
+  },
+  "maps": [
+    {
+      "id": "zone_bukhan",
+      "name": "북한산 북부 암릉",
+      "region": "제1구역 · 고산 바위산",
+      "difficulty": "보통",
+      "density": 3,
+      "durationSec": 90,
+      "theme": "alpine_rock",
+      "skyTop": "#050a14",
+      "skyBottom": "#162638",
+      "groundTop": "#0e1822",
+      "groundBottom": "#05090e",
+      "ridgeColors": ["#132232", "#0f1c2a", "#0b1520", "#070e16"],
+      "mistRgb": "155, 184, 212",
+      "treeType": "pine",
+      "description": "톱니형 화강암 절벽과 소나무 군락, 청회색 안개가 감도는 고산 암릉 구역입니다."
+    },
+    {
+      "id": "zone_chiak",
+      "name": "치악산 기암 계곡",
+      "region": "제2구역 · 기암·계곡",
+      "difficulty": "보통+",
+      "density": 3,
+      "durationSec": 95,
+      "theme": "valley_crag",
+      "skyTop": "#040c10",
+      "skyBottom": "#12292d",
+      "groundTop": "#0b1b1d",
+      "groundBottom": "#040b0c",
+      "ridgeColors": ["#122a2e", "#0d2024", "#09181b", "#051012"],
+      "mistRgb": "156, 200, 204",
+      "treeType": "mixed",
+      "description": "기암괴석과 깊은 골짜기 단차, 계곡 박무가 깔려 있어 탐지 핑 활용이 중요합니다."
+    },
+    {
+      "id": "zone_taebaek",
+      "name": "태백산 고원 억새능선",
+      "region": "제3구역 · 고원 능선",
+      "difficulty": "어려움",
+      "density": 4,
+      "durationSec": 100,
+      "theme": "highland_ridge",
+      "skyTop": "#070d1c",
+      "skyBottom": "#1d2c44",
+      "groundTop": "#121c2a",
+      "groundBottom": "#060a12",
+      "ridgeColors": ["#1b2b42", "#142236", "#0e1929", "#09101b"],
+      "mistRgb": "188, 212, 236",
+      "treeType": "conifer",
+      "description": "넓은 고원 마루와 침엽수, 달빛 아래 흔들리는 억새 군락이 펼쳐진 구역입니다."
+    },
+    {
+      "id": "zone_jiri",
+      "name": "지리산 남부 원시림",
+      "region": "제4구역 · 깊은 원시림",
+      "difficulty": "어려움+",
+      "density": 4,
+      "durationSec": 105,
+      "theme": "deep_forest",
+      "skyTop": "#030b0d",
+      "skyBottom": "#0d2526",
+      "groundTop": "#081918",
+      "groundBottom": "#030b0a",
+      "ridgeColors": ["#0f292a", "#0b2021", "#081718", "#040f10"],
+      "mistRgb": "132, 186, 182",
+      "treeType": "broadleaf",
+      "description": "겹겹 대능선과 빽빽한 활엽수 원시림, 청록·남색 톤 속에 보호종이 혼재합니다."
+    },
+    {
+      "id": "zone_seorak",
+      "name": "한라산 오름 화산지대",
+      "region": "제5구역 · 오름·화산산지",
+      "difficulty": "최상",
+      "density": 4,
+      "durationSec": 110,
+      "theme": "volcanic_oreum",
+      "skyTop": "#070914",
+      "skyBottom": "#1a1f32",
+      "groundTop": "#111522",
+      "groundBottom": "#06080f",
+      "ridgeColors": ["#1a2033", "#141929", "#0e1220", "#090c16"],
+      "mistRgb": "146, 160, 188",
+      "treeType": "volcanic",
+      "description": "둥근 오름 능선과 현무암 바위, 습한 남회색 안개 속에 대형 멧돼지가 출몰합니다."
+    }
+  ],
+  "difficultyDefaults": {
+    "speciesRatio": {
+      "water_deer": 62,
+      "boar": 38
+    },
+    "presets": [
+      {
+        "id": "default",
+        "name": "표준 (고라니 > 멧돼지)",
+        "ratios": { "water_deer": 62, "boar": 38 }
+      },
+      {
+        "id": "deer_focus",
+        "name": "고라니 집중 (은폐 식별)",
+        "ratios": { "water_deer": 78, "boar": 22 }
+      },
+      {
+        "id": "boar_alert",
+        "name": "멧돼지 경보 (고위험·고수익)",
+        "ratios": { "water_deer": 35, "boar": 65 }
+      }
+    ]
+  },
+  "gameplay": {
+    "approachStepMeters": 25,
+    "jogMoveSpeedMps": 28,
+    "jogYawSpeedDegPerSec": 58,
+    "minDistanceMeters": 35,
+    "maxDistanceMeters": 980,
+    "fieldOfViewDeg": 68,
+    "zoomFovDeg": 34,
+    "worldSpanDeg": 240,
+    "practiceDurationSec": 60,
+    "approachFleeCheckBase": 0.18,
+    "initialSpawnCount": 2,
+    "spawnIntervalSec": 7.2,
+    "protectedSpawnWeight": 0.2
+  }
+}

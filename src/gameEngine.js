@@ -82,7 +82,7 @@ export class HuntingGameEngine {
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
 
-      const sensitivity = this.session.zoomed ? 0.13 : 0.24;
+      const sensitivity = this.session.zoomed ? 0.11 : 0.24;
       const halfSpan = this.balance.gameplay.worldSpanDeg / 2;
       this.session.aimYaw = clamp(this.session.aimYaw - dx * sensitivity, -halfSpan, halfSpan);
       this.session.aimPitch = clamp(this.session.aimPitch - dy * sensitivity * 0.65, -22, 26);
@@ -528,7 +528,12 @@ export class HuntingGameEngine {
       charging: false,
       chargeTimer: 0,
       birdState: isBirdEntity ? 'landed' : null,
-      birdStateTimer: isBirdEntity ? randRange(4.5, 8.5) : 0,
+      birdStateTimer: isBirdEntity
+        ? randRange(
+            (this.balance.birdMode.landedDurationSec?.[0] || 7.5),
+            (this.balance.birdMode.landedDurationSec?.[1] || 12.5)
+          )
+        : 0,
       zigzagTimer: spec.zigzagIntervalSec ? randRange(0.7, spec.zigzagIntervalSec) : 0,
       inCover: false,
       phase: Math.random() * Math.PI * 2,
@@ -745,7 +750,7 @@ export class HuntingGameEngine {
 
   _getSwayOffset() {
     const s = this.session;
-    const amp = s.weapon.gameplay.swayAmplitudePx * (s.zoomed ? 0.72 : 1.0);
+    const amp = s.weapon.gameplay.swayAmplitudePx * (s.zoomed ? 0.55 : 1.0);
     const freq = s.weapon.gameplay.swayFrequencyHz;
     const t = s.elapsed;
     return {
@@ -799,6 +804,11 @@ export class HuntingGameEngine {
       hitProb -= magpiePenalty;
     }
 
+    // Bird mode landed/alert aim comfort bonus
+    if (s.isBird && (animal.birdState === 'landed' || animal.birdState === 'alert')) {
+      hitProb += 0.14;
+    }
+
     hitProb = clamp(hitProb, 0.12, 0.98);
     const damage = Math.round(ammo.gameplay.baseDamage * (0.45 + 0.55 * distRatio));
 
@@ -842,11 +852,12 @@ export class HuntingGameEngine {
     let bestTarget = null;
     let bestDistPx = Infinity;
 
+    const birdAssist = s.isBird ? (this.balance.birdMode.aimAssistRadiusMult || 1.65) : 1.0;
     for (const animal of s.animals) {
       if (animal.distance > visionLimit && !animal.charging) continue;
       const proj = this._projectAnimal(animal);
       const d = Math.hypot(proj.screenX - retX, proj.screenY - retY);
-      const generousRadius = proj.hitRadius * (animal.spec.isSmallFastException ? 1.15 : 1.35);
+      const generousRadius = proj.hitRadius * (s.isBird ? birdAssist : (animal.spec.isSmallFastException ? 1.25 : 1.38));
       if (d <= generousRadius && d < bestDistPx) {
         bestDistPx = d;
         bestTarget = { animal, proj };
@@ -1097,7 +1108,7 @@ export class HuntingGameEngine {
 
     // Jog-shuttle continuous rotation (left/right) and forward/back movement (up/down)
     const halfSpan = this.balance.gameplay.worldSpanDeg * 0.48;
-    const jogYawSpeed = (this.balance.gameplay.jogYawSpeedDegPerSec || 58) * (s.zoomed ? 0.52 : 1.0);
+    const jogYawSpeed = (this.balance.gameplay.jogYawSpeedDegPerSec || 58) * (s.zoomed ? 0.5 : 1.0);
     if (this.jogState.left) {
       s.aimYaw = clamp(s.aimYaw - jogYawSpeed * dt, -halfSpan, halfSpan);
     }
@@ -1193,10 +1204,10 @@ export class HuntingGameEngine {
           a.gaitPhase += dt * 7.5;
           a.yaw += a.dir * (a.spec.speedDegPerSec * 0.28) * dt;
           a.pitch = a.basePitch + Math.abs(Math.sin(a.gaitPhase)) * 1.1;
-          if (a.birdStateTimer <= 0 || a.distance < 72) {
+          if (a.birdStateTimer <= 0 || a.distance < 65) {
             a.birdState = 'alert';
             a.pose = 'alert';
-            a.birdStateTimer = 1.45;
+            a.birdStateTimer = this.balance.birdMode.alertDurationSec || 2.6;
           }
         } else if (a.birdState === 'alert') {
           a.pose = 'alert';
@@ -2329,8 +2340,19 @@ export class HuntingGameEngine {
       this.state.data.totalCaptures.boar += captures.boar || 0;
       this.state.data.totalCaptures.water_deer += captures.water_deer || 0;
       this.state.data.totalCaptures.magpie += captures.magpie || 0;
+      this.state.data.totalCaptures.male_pheasant = (this.state.data.totalCaptures.male_pheasant || 0) + (captures.male_pheasant || 0);
       this.state.save();
     }
+
+    const rankOutcome = !s.isPractice
+      ? this.state.recordSortieCareer({
+          shotsFired: s.shotsFired,
+          hits: s.hits,
+          captures,
+          protectedKillCount: s.protectedKillCount,
+          netProfit
+        })
+      : { rankBefore: this.state.getHunterRank(), rankAfter: this.state.getHunterRank(), changed: 0 };
 
     this.callbacks.onSettlement({
       reason,
@@ -2358,6 +2380,8 @@ export class HuntingGameEngine {
       unitProtectedFine,
       protectedFineTotal,
       cashFloored,
+      rankOutcome,
+      isDemoMode: this.state.isDemoMode,
       ammoName: s.isPractice ? '무료 연습탄' : s.isBird ? '공기총 납탄' : s.ammo.name,
       unitAmmoCost,
       ammoCostEstimate,

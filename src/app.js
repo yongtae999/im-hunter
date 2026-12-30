@@ -234,6 +234,21 @@ class App {
       this.renderAll();
     });
 
+    // Records & Rank modal triggers
+    const openRecords = () => {
+      sound.playClick();
+      this._renderRecordsModal();
+      document.getElementById('modal-records').classList.remove('hidden');
+    };
+    const closeRecords = () => {
+      sound.playClick();
+      document.getElementById('modal-records').classList.add('hidden');
+    };
+    document.getElementById('hud-rank-badge').addEventListener('click', openRecords);
+    document.getElementById('btn-open-records').addEventListener('click', openRecords);
+    document.getElementById('btn-records-close').addEventListener('click', closeRecords);
+    document.getElementById('btn-records-close-x').addEventListener('click', closeRecords);
+
     // Lobby screen
     document.getElementById('btn-open-shop-quick').addEventListener('click', () => {
       sound.playClick();
@@ -379,6 +394,13 @@ class App {
     pill.textContent = this.state.isDemoMode ? 'DEMO' : (this.state.data.licensePassed ? '면허 보유' : '미취득');
     pill.className = `license-pill ${this.state.data.licensePassed ? 'passed' : 'locked'}`;
 
+    const rank = this.state.getHunterRank();
+    const rankEl = document.getElementById('hud-rank-badge');
+    if (rankEl) {
+      rankEl.textContent = `${rank.icon} ${rank.name}`;
+      rankEl.className = `rank-pill ${rank.cls}`;
+    }
+
     document.getElementById('demo-active-bar').classList.toggle('hidden', !this.state.isDemoMode || this.currentScreen === 'game');
     const profDemoBtn = document.getElementById('btn-toggle-demo-profile');
     const lobbyDemoBtn = document.getElementById('btn-toggle-demo-lobby');
@@ -386,7 +408,7 @@ class App {
       profDemoBtn.textContent = this.state.isDemoMode ? '일반 세이브로 복귀' : '🎬 시연용 프리셋 전환';
     }
     if (lobbyDemoBtn) {
-      lobbyDemoBtn.textContent = this.state.isDemoMode ? '↩ 일반 세이브' : '🎬 시연 프리셋';
+      lobbyDemoBtn.textContent = this.state.isDemoMode ? '↩ 일반' : '🎬 시연';
     }
   }
 
@@ -673,8 +695,71 @@ class App {
     document.getElementById('settle-new-cash').textContent = report.cashFloored
       ? `${formatWon(report.newCash)} (0원 하한선 적용)`
       : formatWon(report.newCash);
+
+    const rankChangeEl = document.getElementById('settle-rank-change');
+    if (!report.isPractice && !report.isDemoMode && report.rankOutcome && report.rankOutcome.changed !== 0) {
+      const { rankBefore, rankAfter, changed } = report.rankOutcome;
+      rankChangeEl.className = `settle-rank-change ${changed > 0 ? 'up' : 'down'}`;
+      rankChangeEl.textContent = changed > 0
+        ? `🎉 포수 등급 승급! ${rankBefore.icon} ${rankBefore.name} → ${rankAfter.icon} ${rankAfter.name}`
+        : `⚠️ 포수 등급 하락: ${rankBefore.icon} ${rankBefore.name} → ${rankAfter.icon} ${rankAfter.name}`;
+    } else {
+      rankChangeEl.className = 'settle-rank-change hidden';
+    }
+
     modal.classList.remove('hidden');
     this._renderTopBar();
+  }
+
+  _renderRecordsModal() {
+    const rank = this.state.getHunterRank();
+    const c = rank.career;
+
+    document.getElementById('records-demo-note').classList.toggle('hidden', !this.state.isDemoMode);
+
+    document.getElementById('records-rank-hero').innerHTML = `
+      <span class="records-rank-icon">${rank.icon}</span>
+      <div>
+        <div class="records-rank-name">${rank.name}</div>
+        <div class="card-sub">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}% · 출동 ${c.sorties}회</div>
+      </div>
+    `;
+
+    document.getElementById('records-next-goal').textContent = rank.nextGoal;
+
+    document.getElementById('records-stats-grid').innerHTML = `
+      <div class="records-stat-box">
+        <div class="records-stat-label">총 출동 횟수</div>
+        <div class="records-stat-val mono">${c.sorties}회</div>
+      </div>
+      <div class="records-stat-box">
+        <div class="records-stat-label">평균 명중률 (${c.hits}/${c.shotsFired})</div>
+        <div class="records-stat-val mono">${rank.accuracy}%</div>
+      </div>
+      <div class="records-stat-box">
+        <div class="records-stat-label">누적 순수익</div>
+        <div class="records-stat-val mono">${formatWon(c.totalProfit, true)}</div>
+      </div>
+      <div class="records-stat-box">
+        <div class="records-stat-label">최고 단일 출동 순수익</div>
+        <div class="records-stat-val mono">${formatWon(c.bestSingleProfit, true)}</div>
+      </div>
+      <div class="records-stat-box">
+        <div class="records-stat-label">비허가 오인 포획</div>
+        <div class="records-stat-val mono" style="color:${c.protectedKills > 0 ? 'var(--danger)' : 'var(--accent)'}">${c.protectedKills}건</div>
+      </div>
+      <div class="records-stat-box">
+        <div class="records-stat-label">최근 5판 비허가</div>
+        <div class="records-stat-val mono">${rank.recent5ProtectedSum}건</div>
+      </div>
+    `;
+
+    document.getElementById('records-species-grid').innerHTML = `
+      <div class="records-species-pill">🐗 멧돼지<strong class="mono">${c.captures.boar || 0}</strong></div>
+      <div class="records-species-pill">🦌 고라니<strong class="mono">${c.captures.water_deer || 0}</strong></div>
+      <div class="records-species-pill">🐦 까치<strong class="mono">${c.captures.magpie || 0}</strong></div>
+      <div class="records-species-pill">🐓 수꿩<strong class="mono">${c.captures.male_pheasant || 0}</strong></div>
+    `;
   }
 
   _showAlert(title, message, primaryLabel = '확인', onPrimary = null, secondaryLabel = null) {

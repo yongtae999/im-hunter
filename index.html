@@ -24,6 +24,7 @@
             <span id="hud-license-badge" class="license-pill locked">미취득</span>
           </div>
         </button>
+        <button id="hud-rank-badge" class="rank-pill rank-rookie" type="button" title="누적 기록 및 포수 등급">💩 똥포수</button>
       </div>
       <div class="top-bar-right">
         <div class="cash-pill" title="보유 현금">
@@ -137,7 +138,8 @@
           <div class="card-row-between">
             <h2 class="card-title">현재 출동 장비</h2>
             <div class="btn-row">
-              <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button">🎬 시연 프리셋</button>
+              <button id="btn-open-records" class="btn btn-ghost sm" type="button">🏆 기록/등급</button>
+              <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button">🎬 시연</button>
               <button id="btn-open-shop-quick" class="btn btn-secondary sm" type="button">🛒 상점</button>
             </div>
           </div>
@@ -413,6 +415,8 @@
           <span id="settle-new-cash" class="mono">1,000,000원</span>
         </div>
 
+        <div id="settle-rank-change" class="settle-rank-change hidden"></div>
+
         <div class="btn-row mt-16">
           <button id="btn-settle-shop" class="btn btn-secondary" type="button">장비 상점</button>
           <button id="btn-settle-lobby" class="btn btn-accent" type="button">로비로 복귀</button>
@@ -483,6 +487,25 @@
           <button id="btn-tut-prev" class="btn btn-secondary" type="button">이전</button>
           <button id="btn-tut-next" class="btn btn-accent full" type="button">다음 →</button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL: CAREER RECORDS & HUNTER RANK -->
+    <div id="modal-records" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card records-card">
+        <div class="modal-header">
+          <h3 class="modal-title">🏆 누적 기록실 · 포수 등급</h3>
+          <button id="btn-records-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+        <div id="records-demo-note" class="info-note mt-12 hidden">
+          <span>🎬</span>
+          <p>시연 프리셋 기록은 일반 세이브 누적 기록 및 등급에 합산되지 않습니다. 아래는 일반 세이브 기준 기록입니다.</p>
+        </div>
+        <div id="records-rank-hero" class="records-rank-hero mt-12"></div>
+        <div id="records-next-goal" class="quiz-mini-summary mt-8"></div>
+        <div id="records-stats-grid" class="records-stats-grid mt-12"></div>
+        <div id="records-species-grid" class="records-species-grid mt-12"></div>
+        <button id="btn-records-close" class="btn btn-accent full mt-16" type="button">확인</button>
       </div>
     </div>
 

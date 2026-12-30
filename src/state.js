@@ -50,8 +50,18 @@ export class GameState {
       selectedMapId: b.maps[0].id,
       practiceSpecies: 'boar',
       speciesRatio: { ...b.difficultyDefaults.speciesRatio },
-      totalCaptures: { boar: 0, water_deer: 0, magpie: 0 },
-      missionsCompleted: 0
+      totalCaptures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
+      missionsCompleted: 0,
+      career: {
+        sorties: 0,
+        shotsFired: 0,
+        hits: 0,
+        captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
+        protectedKills: 0,
+        recentProtectedHistory: [],
+        totalProfit: 0,
+        bestSingleProfit: 0
+      }
     };
   }
 
@@ -75,6 +85,17 @@ export class GameState {
         totalCaptures: {
           ...defaults.totalCaptures,
           ...(parsed.totalCaptures || {})
+        },
+        career: {
+          ...defaults.career,
+          ...(parsed.career || {}),
+          captures: {
+            ...defaults.career.captures,
+            ...(parsed.career?.captures || {})
+          },
+          recentProtectedHistory: Array.isArray(parsed.career?.recentProtectedHistory)
+            ? parsed.career.recentProtectedHistory.slice(-5)
+            : []
         }
       };
 
@@ -288,5 +309,98 @@ export class GameState {
       this.data.licensePassed = true;
     }
     this.save();
+  }
+
+  // Career stats & 4-tier Hunter Rank (strictly isolated from Demo Preset)
+  getCareerSource() {
+    return this.isDemoMode && this._normalSnapshot
+      ? this._normalSnapshot.career
+      : this.data.career;
+  }
+
+  recordSortieCareer({ shotsFired, hits, captures, protectedKillCount, netProfit }) {
+    if (this.isDemoMode) return { rankBefore: this.getHunterRank(), rankAfter: this.getHunterRank(), changed: 0 };
+
+    const rankBefore = this.getHunterRank();
+    const c = this.data.career;
+    c.sorties += 1;
+    c.shotsFired += shotsFired || 0;
+    c.hits += hits || 0;
+    c.captures.boar += captures?.boar || 0;
+    c.captures.water_deer += captures?.water_deer || 0;
+    c.captures.magpie += captures?.magpie || 0;
+    c.captures.male_pheasant += captures?.male_pheasant || 0;
+    c.protectedKills += protectedKillCount || 0;
+    c.recentProtectedHistory.push(protectedKillCount || 0);
+    if (c.recentProtectedHistory.length > 5) {
+      c.recentProtectedHistory = c.recentProtectedHistory.slice(-5);
+    }
+    c.totalProfit += netProfit || 0;
+    if ((netProfit || 0) > c.bestSingleProfit) {
+      c.bestSingleProfit = netProfit;
+    }
+
+    this.save();
+    const rankAfter = this.getHunterRank();
+    const changed = rankAfter.tier - rankBefore.tier;
+    return { rankBefore, rankAfter, changed };
+  }
+
+  getHunterRank() {
+    const c = this.getCareerSource();
+    const totalCaptures =
+      (c.captures.boar || 0) +
+      (c.captures.water_deer || 0) +
+      (c.captures.magpie || 0) +
+      (c.captures.male_pheasant || 0);
+    const accuracy = c.shotsFired > 0 ? Math.round((c.hits / c.shotsFired) * 100) : 0;
+    const recent5 = c.recentProtectedHistory || [];
+    const recent5ProtectedSum = recent5.reduce((acc, v) => acc + v, 0);
+    const recent5Clean = recent5.length > 0 && recent5ProtectedSum === 0;
+
+    // 4-tier rank evaluation:
+    // 4) 레전드포수: 총 포획 >= 50 & 명중률 >= 70% & 누적 수익 >= 3,000,000원
+    // 3) 전문가포수: 총 포획 >= 20 & 명중률 >= 55% & 최근 5판 비허가 0건
+    // 2) 일반포수: 총 포획 >= 5 & 명중률 >= 35% & 비허가 오인 포획 2건 이하(다수 아님)
+    // 1) 똥포수: 초기 시작 / 명중률 30% 미만 / 비허가 포획 다수
+    let rank;
+    if (totalCaptures >= 50 && accuracy >= 70 && c.totalProfit >= 3000000) {
+      rank = { tier: 4, id: 'legend', icon: '👑', name: '레전드포수', cls: 'rank-legend' };
+    } else if (totalCaptures >= 20 && accuracy >= 55 && recent5Clean) {
+      rank = { tier: 3, id: 'expert', icon: '🎖️', name: '전문가포수', cls: 'rank-expert' };
+    } else if (totalCaptures >= 5 && accuracy >= 35 && recent5ProtectedSum <= 1) {
+      rank = { tier: 2, id: 'standard', icon: '🎯', name: '일반포수', cls: 'rank-standard' };
+    } else {
+      rank = { tier: 1, id: 'rookie', icon: '💩', name: '똥포수', cls: 'rank-rookie' };
+    }
+
+    // Compute next rank requirements text
+    let nextGoal = '최고 등급 달성!';
+    if (rank.tier === 1) {
+      const remCap = Math.max(0, 5 - totalCaptures);
+      const accHint = accuracy < 35 ? `명중률 35% 이상 (현재 ${accuracy}%)` : '명중률 조건 충족';
+      const protHint = recent5ProtectedSum > 1 ? ' · 최근 비허가 포획 줄이기' : '';
+      nextGoal = `다음 등급 [🎯 일반포수]: 포획 ${remCap}마리 추가 · ${accHint}${protHint}`;
+    } else if (rank.tier === 2) {
+      const remCap = Math.max(0, 20 - totalCaptures);
+      const accHint = accuracy < 55 ? `명중률 55% 이상 (현재 ${accuracy}%)` : '명중률 충족';
+      const cleanHint = recent5Clean ? '최근 5판 무오인 충족' : `최근 5판 비허가 ${recent5ProtectedSum}건 (0건 필요)`;
+      nextGoal = `다음 등급 [🎖️ 전문가포수]: 포획 ${remCap}마리 추가 · ${accHint} · ${cleanHint}`;
+    } else if (rank.tier === 3) {
+      const remCap = Math.max(0, 50 - totalCaptures);
+      const remProfit = Math.max(0, 3000000 - c.totalProfit);
+      const accHint = accuracy < 70 ? `명중률 70% 이상 (현재 ${accuracy}%)` : '명중률 충족';
+      nextGoal = `다음 등급 [👑 레전드포수]: 포획 ${remCap}마리 · ${accHint} · 누적수익 ${formatWon(remProfit)} 추가`;
+    }
+
+    return {
+      ...rank,
+      totalCaptures,
+      accuracy,
+      recent5Clean,
+      recent5ProtectedSum,
+      nextGoal,
+      career: c
+    };
   }
 }

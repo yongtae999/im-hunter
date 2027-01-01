@@ -238,7 +238,7 @@ export class HuntingGameEngine {
     this.viewH = rect.height;
   }
 
-  startSession({ mode, mapId, practiceSpecies }) {
+  startSession({ mode, mapId, practiceSpecies, envCond }) {
     const isPractice = mode === 'practice';
     const isBird = mode === 'bird';
     const birdCfg = this.balance.birdMode;
@@ -248,6 +248,11 @@ export class HuntingGameEngine {
     const map = this.balance.maps.find((m) => m.id === mapId) || this.balance.maps[0];
     const thermalGear = isBird ? null : this.state.getEquippedThermal();
     const dogGear = isBird ? null : this.state.getEquippedDog();
+    const env = (!isPractice && !isBird && envCond) ? envCond : {
+      weather: { id: 'clear', label: '맑음', visionMult: 1.0, mistBoost: 1.0, rainLevel: 0, windLevel: 0.35, swayMult: 1.0 },
+      moon: { id: 'half', label: '반달', visionMult: 1.0, skyBright: 0 },
+      battery: { id: 'normal', label: '표준 배터리', drainPerSec: 1.35, rechargePerSec: 0.55 }
+    };
 
     // Consume active consumables for non-practice sorties
     const usedConsumables = isPractice ? [] : this.state.consumeActiveConsumablesForSortie();
@@ -295,6 +300,8 @@ export class HuntingGameEngine {
       ammo,
       thermalGear,
       dogGear,
+      env,
+      thermalBattery: 100,
       buffs,
       usedConsumables,
       thermalOn: false,
@@ -342,6 +349,16 @@ export class HuntingGameEngine {
       captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
       protectedCaptures: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
       protectedKillCount: 0,
+      observedProtected: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
+      observedCount: 0,
+      rareBoarCaptures: 0,
+      rareBoarSeen: 0,
+      rainDrops: Array.from({ length: 46 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        len: randRange(12, 24),
+        speed: randRange(1.4, 2.2)
+      })),
       maxConcurrent: isPractice ? 3 : isBird ? birdCfg.density : map.density,
       spawnTimer: 1.8, // Quick first cue so sortie feels immediately active
       pendingCue: null,
@@ -386,8 +403,10 @@ export class HuntingGameEngine {
     this.running = true;
     this.paused = false;
     this.lastTs = performance.now();
-    sound.startAmbience(isBird || isPractice ? 'day' : 'night', map.theme || 'alpine_rock');
-    if (usedConsumables.length > 0) {
+    sound.startAmbience(isBird || isPractice ? 'day' : 'night', map.theme || 'alpine_rock', env);
+    if (!isPractice && !isBird) {
+      this._pushToast(`기상: ${env.weather.label} · ${env.moon.label} · ${env.battery.label}`, '');
+    } else if (usedConsumables.length > 0) {
       this._pushToast(`보조품 적용: ${usedConsumables.map((c) => c.name).join(', ')}`, '');
     }
     this.rafId = requestAnimationFrame((ts) => this._loop(ts));
@@ -546,8 +565,9 @@ export class HuntingGameEngine {
       this._setText(this.els.thermalBtnMain, '주간 시야');
       this._setText(this.els.thermalBtnSub, '열화상 미사용');
     } else if (s.thermalGear) {
+      const batPct = Math.round(s.thermalBattery ?? 100);
       this._setText(this.els.thermalBtnMain, '열화상');
-      this._setText(this.els.thermalBtnSub, s.thermalOn ? `ON (${s.thermalGear.rangeMeters}m)` : 'OFF (200m)');
+      this._setText(this.els.thermalBtnSub, s.thermalOn ? `ON ${batPct}% (${s.thermalGear.rangeMeters}m)` : `OFF ${batPct}%`);
     } else {
       this._setText(this.els.thermalBtnMain, '열화상');
       this._setText(this.els.thermalBtnSub, '미보유');
@@ -645,12 +665,17 @@ export class HuntingGameEngine {
         : isWaterDeer
           ? randRange(-6.8, -3.2) // Low crouched posture near bush border
           : randRange(-4.5, 0.8);
+    const isRareBoar = !s.isPractice && !s.isBird && speciesId === 'boar' && Math.random() < (this.balance.gameplay.rareBoarChance ?? 0.16);
+    const maxHpVal = spec.hp + (isRareBoar ? 35 : 0);
     const animal = {
       uid: Math.random().toString(36).slice(2, 8),
       speciesId,
       spec,
-      hp: spec.hp,
-      maxHp: spec.hp,
+      isRare: isRareBoar,
+      hp: maxHpVal,
+      maxHp: maxHpVal,
+      observeProgress: 0,
+      observed: false,
       yaw: typeof preset?.yaw === 'number' ? preset.yaw : randRange(-halfSpan, halfSpan),
       pitch: basePitchVal,
       basePitch: basePitchVal,
@@ -757,6 +782,11 @@ export class HuntingGameEngine {
     if (!s.thermalGear) {
       sound.playDryFire();
       this._pushToast('열화상카메라(1~3단계)를 상점에서 구매해야 사용할 수 있습니다.', 'warn');
+      return;
+    }
+    if (!s.thermalOn && (s.thermalBattery ?? 100) < 5) {
+      sound.playDryFire();
+      this._pushToast('열화상 배터리 부족 · 잠시 충전 후 사용하세요', 'warn');
       return;
     }
     s.thermalOn = !s.thermalOn;
@@ -889,14 +919,17 @@ export class HuntingGameEngine {
     const s = this.session;
     if (s.isPractice) return 350;
     if (s.isBird) return 300;
-    return s.thermalOn && s.thermalGear
-      ? s.thermalGear.rangeMeters + (s.buffs?.thermalRangeBonus || 0)
-      : this.balance.visionAndDetection.baseNightVisionMeters;
+    if (s.thermalOn && s.thermalGear) {
+      return s.thermalGear.rangeMeters + (s.buffs?.thermalRangeBonus || 0);
+    }
+    const envVisionMult = (s.env?.weather?.visionMult ?? 1.0) * (s.env?.moon?.visionMult ?? 1.0);
+    return Math.round(this.balance.visionAndDetection.baseNightVisionMeters * envVisionMult);
   }
 
   _getSwayOffset() {
     const s = this.session;
-    const amp = s.weapon.gameplay.swayAmplitudePx * (s.zoomed ? 0.55 : 1.0) * (s.buffs?.swayMult || 1.0);
+    const windSway = s.env?.weather?.swayMult ?? 1.0;
+    const amp = s.weapon.gameplay.swayAmplitudePx * (s.zoomed ? 0.55 : 1.0) * (s.buffs?.swayMult || 1.0) * windSway;
     const freq = s.weapon.gameplay.swayFrequencyHz;
     const t = s.elapsed;
     return {
@@ -1111,20 +1144,28 @@ export class HuntingGameEngine {
           } else {
             sound.playHit(true, animal.distance);
             const wasCharging = animal.charging;
+            const unitReward = animal.isRare
+              ? (this.balance.economy.rareBoarReward || 350000)
+              : animal.spec.reward;
+            if (animal.isRare) {
+              s.rareBoarCaptures += 1;
+            }
             s.captures[animal.speciesId] = (s.captures[animal.speciesId] || 0) + 1;
             s.effects.push({
               x: proj.screenX,
               y: proj.screenY,
-              text: s.isPractice ? `${animal.spec.name} 명중!` : `+${formatWon(animal.spec.reward)}`,
+              text: s.isPractice ? `${animal.spec.name} 명중!` : `+${formatWon(unitReward)}`,
               color: '#79f2b2',
               life: 1.1
             });
             this._pushToast(
-              wasCharging
-                ? `✅ 돌진 멧돼지 제압 성공! (+${formatWon(animal.spec.reward)})`
-                : s.isPractice
-                  ? `🎯 ${animal.spec.name} 포획 연습 성공! (${Math.round(animal.distance)}m)`
-                  : `✅ ${animal.spec.name} 포획! (+${formatWon(animal.spec.reward)})`,
+              animal.isRare
+                ? `희귀 대형 수퇘지 포획! (+${formatWon(unitReward)})`
+                : wasCharging
+                  ? `돌진 멧돼지 제압 성공! (+${formatWon(unitReward)})`
+                  : s.isPractice
+                    ? `${animal.spec.name} 포획 연습 성공! (${Math.round(animal.distance)}m)`
+                    : `${animal.spec.name} 포획! (+${formatWon(unitReward)})`,
               'kill'
             );
           }
@@ -1268,6 +1309,33 @@ export class HuntingGameEngine {
     if (s.barrelKick > 0) s.barrelKick = Math.max(0, s.barrelKick - dt * 6);
     if (s.shakeMag > 0) s.shakeMag = Math.max(0, s.shakeMag * Math.exp(-9 * dt) - 0.15);
     if (s.approachBarkCooldown > 0) s.approachBarkCooldown = Math.max(0, s.approachBarkCooldown - dt);
+
+    // Thermal battery drain / slow recharge (consumable thermal_battery slows drain by 40%)
+    if (!s.isPractice && !s.isBird && s.thermalGear) {
+      const hasBatBuff = (s.buffs?.thermalRangeBonus || 0) > 0;
+      const drainRate = (s.env?.battery?.drainPerSec ?? 1.35) * (hasBatBuff ? 0.6 : 1.0);
+      const rechargeRate = s.env?.battery?.rechargePerSec ?? 0.55;
+      if (s.thermalOn) {
+        s.thermalBattery = Math.max(0, (s.thermalBattery ?? 100) - drainRate * dt);
+        if (s.thermalBattery <= 0) {
+          s.thermalOn = false;
+          sound.playThermalToggle(false);
+          this._pushToast('열화상 배터리 소진 · 자동 OFF', 'warn');
+        }
+      } else if ((s.thermalBattery ?? 100) < 100) {
+        s.thermalBattery = Math.min(100, (s.thermalBattery ?? 100) + rechargeRate * dt);
+      }
+    }
+
+    // Rain animation update
+    if ((s.env?.weather?.rainLevel || 0) > 0) {
+      s.rainDrops.forEach((d) => {
+        d.y += d.speed * dt;
+        d.x -= 0.18 * dt;
+        if (d.y > 1) { d.y = -0.05; d.x = Math.random(); }
+        if (d.x < 0) d.x = 1.0;
+      });
+    }
 
     // Clouds & mist drift
     s.clouds.forEach((c) => {
@@ -1684,6 +1752,33 @@ export class HuntingGameEngine {
 
     // Target telemetry pill: ZERO [허가]/[비허가] or species labels in Main Game (all vision modes)
     if (lockedTarget) {
+      // Track rare boar sighting for codex
+      if (lockedTarget.isRare && !lockedTarget._rareCounted) {
+        lockedTarget._rareCounted = true;
+        s.rareBoarSeen += 1;
+      }
+
+      // Non-lethal observation scan on all night targets (neutral scan % — zero permit/protected spoiler!)
+      let scanText = '';
+      if (!s.isPractice && !s.isBird && !lockedTarget.charging && !lockedTarget.observed) {
+        const obsDur = this.balance.gameplay.observeDurationSec || 2.2;
+        lockedTarget.observeProgress = Math.min(1, (lockedTarget.observeProgress || 0) + dt / obsDur);
+        const pct = Math.round(lockedTarget.observeProgress * 100);
+        if (pct >= 10 && pct < 100) {
+          scanText = ` · 스캔 ${pct}%`;
+        }
+        if (lockedTarget.observeProgress >= 1) {
+          lockedTarget.observed = true;
+          if (lockedTarget.spec.isProtected) {
+            const bonus = this.balance.economy.observationBonus || 30000;
+            s.observedProtected[lockedTarget.speciesId] = (s.observedProtected[lockedTarget.speciesId] || 0) + 1;
+            s.observedCount += 1;
+            sound.playObserveSuccess();
+            this._pushToast(`보호종 비사격 관찰 성공 (+${formatWon(bonus)} · 도감 등록)`, 'kill');
+          }
+        }
+      }
+
       const prof = this._computeShotProfile(lockedTarget);
       this.els.targetInfo.classList.remove('hidden');
       const stateLabel = lockedTarget.charging
@@ -1704,7 +1799,7 @@ export class HuntingGameEngine {
       } else if (s.isBird) {
         this.els.targetName.textContent = `조류 표적${stateLabel}`;
       } else {
-        this.els.targetName.textContent = `표적${stateLabel}`;
+        this.els.targetName.textContent = `표적${stateLabel}${scanText}`;
       }
       this.els.targetDist.textContent = `${Math.round(lockedTarget.distance)}m`;
       this.els.targetChance.textContent = `예상 명중 ${Math.round(prof.hitProb * 100)}%`;
@@ -1736,6 +1831,38 @@ export class HuntingGameEngine {
 
     // 1. Sky & Ground (biome-themed!)
     const theme = s.isBird ? 'day_hills' : (s.map.theme || 'alpine_rock');
+    // Rain streaks overlay & fog/moonlight atmosphere modulation
+    if (!isThermalPass && !s.isPractice && !s.isBird) {
+      const skyBright = s.env?.moon?.skyBright || 0;
+      if (skyBright < 0) {
+        ctx.fillStyle = `rgba(0, 4, 10, ${Math.abs(skyBright)})`;
+        ctx.fillRect(0, 0, W, H);
+      } else if (skyBright > 0) {
+        ctx.fillStyle = `rgba(170, 205, 240, ${skyBright * 0.25})`;
+        ctx.fillRect(0, 0, W, horizonY);
+      }
+      const mistBoost = s.env?.weather?.mistBoost || 1.0;
+      if (mistBoost > 1.2) {
+        ctx.fillStyle = `rgba(${mistRgb}, ${(mistBoost - 1.0) * 0.14})`;
+        ctx.fillRect(0, horizonY - 40, W, H - horizonY + 40);
+      }
+      const rainLv = s.env?.weather?.rainLevel || 0;
+      if (rainLv > 0.1) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(190, 218, 240, ${0.26 * rainLv})`;
+        ctx.lineWidth = 1.1;
+        s.rainDrops.forEach((d) => {
+          const rx = d.x * W;
+          const ry = d.y * H;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 4, ry + d.len);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    }
+
     if (isThermalPass) {
       const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
       skyGrad.addColorStop(0, thermalTier === 3 ? '#050414' : '#0b0a24');
@@ -2083,6 +2210,38 @@ export class HuntingGameEngine {
     });
     ctx.restore();
 
+    // Rain streaks overlay & fog/moonlight atmosphere modulation
+    if (!isThermalPass && !s.isPractice && !s.isBird) {
+      const skyBright = s.env?.moon?.skyBright || 0;
+      if (skyBright < 0) {
+        ctx.fillStyle = `rgba(0, 4, 10, ${Math.abs(skyBright)})`;
+        ctx.fillRect(0, 0, W, H);
+      } else if (skyBright > 0) {
+        ctx.fillStyle = `rgba(170, 205, 240, ${skyBright * 0.25})`;
+        ctx.fillRect(0, 0, W, horizonY);
+      }
+      const mistBoost = s.env?.weather?.mistBoost || 1.0;
+      if (mistBoost > 1.2) {
+        ctx.fillStyle = `rgba(${mistRgb}, ${(mistBoost - 1.0) * 0.14})`;
+        ctx.fillRect(0, horizonY - 40, W, H - horizonY + 40);
+      }
+      const rainLv = s.env?.weather?.rainLevel || 0;
+      if (rainLv > 0.1) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(190, 218, 240, ${0.26 * rainLv})`;
+        ctx.lineWidth = 1.1;
+        s.rainDrops.forEach((d) => {
+          const rx = d.x * W;
+          const ry = d.y * H;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 4, ry + d.len);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    }
+
     if (isThermalPass) {
       ctx.fillStyle = 'rgba(255, 130, 30, 0.045)';
       for (let y = 0; y < H; y += 4) {
@@ -2268,7 +2427,8 @@ export class HuntingGameEngine {
   }
 
   _drawAnimal(ctx, a, proj, thermal, thermalTier) {
-    const { screenX: x, screenY: y, scaleFactor: sc } = proj;
+    const { screenX: x, screenY: y } = proj;
+    const sc = proj.scaleFactor * (a.isRare ? 1.22 : 1.0);
     const isMoving = a.pose === 'walk' || a.pose === 'flee' || a.pose === 'charge';
     const strideAmp = a.pose === 'charge' ? 0.62 : a.pose === 'flee' ? 0.55 : isMoving ? 0.34 : 0.03;
     // Strictly upward-only bounce above ground anchor (never dips below groundY!)
@@ -2705,13 +2865,19 @@ export class HuntingGameEngine {
     const captures = { ...s.captures };
     const animalsCfg = this.balance.animals;
 
+    const normalBoarCount = Math.max(0, (captures.boar || 0) - (s.rareBoarCaptures || 0));
+    const rareBoarRewardUnit = this.balance.economy.rareBoarReward || 350000;
     const captureReward = s.isPractice
       ? 0
       : s.isBird
         ? (captures.magpie || 0) * (this.balance.birdMode.rewards.magpie || 10000) +
           (captures.male_pheasant || 0) * (this.balance.birdMode.rewards.male_pheasant || 30000)
-        : (captures.boar || 0) * animalsCfg.boar.reward +
+        : normalBoarCount * animalsCfg.boar.reward +
+          (s.rareBoarCaptures || 0) * rareBoarRewardUnit +
           (captures.water_deer || 0) * animalsCfg.water_deer.reward;
+
+    const observationBonusUnit = this.balance.economy.observationBonus || 30000;
+    const observationBonusTotal = !s.isPractice && !s.isBird ? (s.observedCount || 0) * observationBonusUnit : 0;
 
     // Dispatch fee requires at least 1 actual shot fired (prevents 0-shot dog-ping early-retreat farming)
     const hasActivity = s.shotsFired >= 1;
@@ -2729,7 +2895,7 @@ export class HuntingGameEngine {
     const unitAmmoCost = s.isPractice || s.isBird ? 0 : Math.round(s.ammo.price / s.ammo.packSize);
     const ammoCostEstimate = s.shotsFired * unitAmmoCost;
 
-    const cashDelta = captureReward + dispatchFeePaid - injuryPenaltyTotal - protectedFineTotal;
+    const cashDelta = captureReward + observationBonusTotal + dispatchFeePaid - injuryPenaltyTotal - protectedFineTotal;
     const netProfit = cashDelta - ammoCostEstimate;
 
     const cashBefore = this.state.data.cash;
@@ -2739,6 +2905,17 @@ export class HuntingGameEngine {
     if (!s.isPractice && cashDelta !== 0) {
       this.state.addCash(cashDelta);
     }
+
+    const totalCapturesCount = (captures.boar || 0) + (captures.water_deer || 0) + (captures.magpie || 0) + (captures.male_pheasant || 0);
+    const dailyOutcome = !s.isPractice
+      ? this.state.recordSortieDaily({
+          mapId: s.map?.id,
+          shotsFired: s.shotsFired,
+          totalCaptures: totalCapturesCount,
+          protectedKillCount: s.protectedKillCount,
+          observedCount: s.observedCount || 0
+        })
+      : { rewardsEarned: 0, completedTitles: [], streakDays: this.state.getDailyStatus().streakDays, streakUpdated: false };
 
     if (!s.isPractice) {
       this.state.data.missionsCompleted += 1;
@@ -2755,7 +2932,10 @@ export class HuntingGameEngine {
           hits: s.hits,
           captures,
           protectedKillCount: s.protectedKillCount,
-          netProfit
+          netProfit: netProfit + (dailyOutcome.rewardsEarned || 0),
+          observedProtected: s.observedProtected,
+          rareBoarCaptures: s.rareBoarCaptures || 0,
+          rareBoarSeen: s.rareBoarSeen || 0
         })
       : { rankBefore: this.state.getHunterRank(), rankAfter: this.state.getHunterRank(), changed: 0 };
 
@@ -2776,6 +2956,11 @@ export class HuntingGameEngine {
           : s.map.name,
       captures,
       captureReward,
+      observedCount: s.observedCount || 0,
+      observationBonusTotal,
+      rareBoarCaptures: s.rareBoarCaptures || 0,
+      dailyOutcome,
+      envSummary: !s.isPractice && !s.isBird ? `${s.env.weather.label} · ${s.env.moon.label} · ${s.env.battery.label}` : null,
       shotsFired: s.shotsFired,
       hits: s.hits,
       detectionsRecorded: s.detectionsRecorded,
@@ -2796,8 +2981,8 @@ export class HuntingGameEngine {
       ammoName: s.isPractice ? '무료 연습탄' : s.isBird ? '공기총 납탄' : s.ammo.name,
       unitAmmoCost,
       ammoCostEstimate,
-      totalCashEarned: cashDelta,
-      netProfit,
+      totalCashEarned: cashDelta + (dailyOutcome.rewardsEarned || 0),
+      netProfit: netProfit + (dailyOutcome.rewardsEarned || 0),
       newCash: this.state.data.cash
     });
   }

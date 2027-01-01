@@ -2,7 +2,7 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "2.7.0",
+    "version": "2.8.0",
     "currencyUnit": "원"
   },
   "energy": {
@@ -18,6 +18,8 @@
     "injuryPenalty": 50000,
     "maxInjuryPenaltyPerSortie": 100000,
     "protectedFine": 1000000,
+    "observationBonus": 30000,
+    "rareBoarReward": 350000,
     "minCashFloor": 0,
     "practiceAmmoFree": true,
     "practiceRewardMultiplier": 0
@@ -968,6 +970,25 @@
     "approachFleeCheckBase": 0.18,
     "initialSpawnCount": 3,
     "spawnIntervalSec": 3.6,
-    "protectedSpawnWeight": 0.2
+    "protectedSpawnWeight": 0.2,
+    "rareBoarChance": 0.16,
+    "observeDurationSec": 2.2
+  },
+  "environmentConditions": {
+    "weathers": [
+      { "id": "clear", "label": "맑음", "visionMult": 1.0, "mistBoost": 1.0, "rainLevel": 0, "windLevel": 0.35, "swayMult": 1.0 },
+      { "id": "fog", "label": "짙은 안개", "visionMult": 0.78, "mistBoost": 1.75, "rainLevel": 0, "windLevel": 0.25, "swayMult": 1.0 },
+      { "id": "rain", "label": "야간 호우", "visionMult": 0.82, "mistBoost": 1.35, "rainLevel": 1.0, "windLevel": 0.55, "swayMult": 1.06 },
+      { "id": "wind", "label": "산악 강풍", "visionMult": 0.94, "mistBoost": 0.85, "rainLevel": 0, "windLevel": 1.0, "swayMult": 1.16 }
+    ],
+    "moons": [
+      { "id": "full", "label": "보름달", "visionMult": 1.08, "skyBright": 0.14 },
+      { "id": "half", "label": "반달", "visionMult": 1.0, "skyBright": 0.0 },
+      { "id": "new", "label": "신월(암흑)", "visionMult": 0.84, "skyBright": -0.18 }
+    ],
+    "batteries": [
+      { "id": "normal", "label": "표준 배터리", "drainPerSec": 1.35, "rechargePerSec": 0.55 },
+      { "id": "cold", "label": "저온 배터리(소모↑)", "drainPerSec": 2.45, "rechargePerSec": 0.35 }
+    ]
   }
 }

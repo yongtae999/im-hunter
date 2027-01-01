@@ -210,17 +210,23 @@ class SoundEngine {
     return buffer;
   }
 
-  // --- BGM & Zone-Specific Ambience ---
-  startAmbience(mode = 'night', zoneTheme = 'alpine_rock') {
-    if (this._ambienceMode === mode && this._ambienceTheme === zoneTheme && this._ambienceNodes.length > 0) return;
+  // --- BGM & Zone-Specific Ambience (with dynamic weather rain/wind boost) ---
+  startAmbience(mode = 'night', zoneTheme = 'alpine_rock', envCond = null) {
+    const envKey = envCond ? `${envCond.weather?.id || 'clear'}:${envCond.moon?.id || 'half'}` : 'default';
+    if (this._ambienceMode === mode && this._ambienceTheme === zoneTheme && this._ambienceEnvKey === envKey && this._ambienceNodes.length > 0) return;
     this.stopAmbience();
     this._ambienceMode = mode;
     this._ambienceTheme = zoneTheme || 'alpine_rock';
+    this._ambienceEnvKey = envKey;
+    this._ambienceEnv = envCond;
 
     if (!this._unlocked && !this.ctx) return; // Will auto-start on first user touch
     const ctx = this._ensureContext();
     if (!ctx || !this.bgmBus) return;
     const now = ctx.currentTime;
+
+    const windBoost = envCond?.weather?.windLevel ? (0.75 + envCond.weather.windLevel * 0.75) : 1.0;
+    const rainLevel = envCond?.weather?.rainLevel || 0;
 
     // Continuous filtered wind bed (looped 3s brown/pink noise buffer)
     const windBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
@@ -245,15 +251,31 @@ class SoundEngine {
       deep_forest: 230,
       volcanic_oreum: 310
     };
-    windFilter.frequency.setValueAtTime(mode === 'night' ? (windFreqMap[zoneTheme] || 280) : 480, now);
+    windFilter.frequency.setValueAtTime(mode === 'night' ? (windFreqMap[zoneTheme] || 280) * (0.9 + windBoost * 0.15) : 480, now);
     windFilter.Q.setValueAtTime(zoneTheme === 'highland_ridge' ? 1.8 : 1.2, now);
 
     const windGain = ctx.createGain();
-    windGain.gain.setValueAtTime(mode === 'night' ? (zoneTheme === 'highland_ridge' ? 0.28 : 0.22) : 0.16, now);
+    windGain.gain.setValueAtTime((mode === 'night' ? (zoneTheme === 'highland_ridge' ? 0.28 : 0.22) : 0.16) * windBoost, now);
 
     windSrc.connect(windFilter).connect(windGain).connect(this.bgmBus);
     windSrc.start(now);
     this._ambienceNodes.push(windSrc);
+
+    // Procedural Rain Ambience Bed when weather === 'rain'
+    if (mode === 'night' && rainLevel > 0.1) {
+      const rainSrc = ctx.createBufferSource();
+      rainSrc.buffer = this._createNoiseBuffer(ctx, 2.8, 0.02);
+      rainSrc.loop = true;
+      const rainHp = ctx.createBiquadFilter();
+      rainHp.type = 'bandpass';
+      rainHp.frequency.setValueAtTime(2400, now);
+      rainHp.Q.setValueAtTime(0.65, now);
+      const rainGain = ctx.createGain();
+      rainGain.gain.setValueAtTime(0.15 * rainLevel, now);
+      rainSrc.connect(rainHp).connect(rainGain).connect(this.bgmBus);
+      rainSrc.start(now);
+      this._ambienceNodes.push(rainSrc);
+    }
 
     if (mode === 'lobby') {
       // Subtle dark atmospheric lobby pad (smoothly fades in on opening crossfade)
@@ -1199,6 +1221,28 @@ class SoundEngine {
     osc.connect(og).connect(this.sfxBus);
     osc.start(now);
     osc.stop(now + 0.31);
+  }
+
+  // Clean optics confirmation chime for non-lethal protected species observation
+  playObserveSuccess() {
+    if (!this._canPlaySfx()) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._reserveVoice(0.32)) return;
+    const now = ctx.currentTime;
+    [
+      { t: 0, f: 880, dur: 0.08 },
+      { t: 0.09, f: 1320, dur: 0.14 }
+    ].forEach((n) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.f, now + n.t);
+      g.gain.setValueAtTime(0.15, now + n.t);
+      g.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.dur);
+      osc.connect(g).connect(this.sfxBus);
+      osc.start(now + n.t);
+      osc.stop(now + n.t + n.dur + 0.02);
+    });
   }
 
   // FLIR thermal boot-up capacitor whine + micro-static hiss / power-down relay click

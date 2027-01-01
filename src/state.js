@@ -110,9 +110,145 @@ export class GameState {
         protectedKills: 0,
         recentProtectedHistory: [],
         totalProfit: 0,
-        bestSingleProfit: 0
-      }
+        bestSingleProfit: 0,
+        codex: {
+          observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
+          rareBoarCaptures: 0,
+          rareBoarSeen: 0
+        }
+      },
+      daily: this._createDailyForDate(this._todayKstKey())
     };
+  }
+
+  _todayKstKey(nowMs = Date.now()) {
+    const kst = new Date(nowMs + 9 * 3600 * 1000);
+    return kst.toISOString().slice(0, 10);
+  }
+
+  _yesterdayKstKey(nowMs = Date.now()) {
+    return this._todayKstKey(nowMs - 86400000);
+  }
+
+  _hashDateSeed(dateStr) {
+    let h = 2166136261;
+    for (let i = 0; i < dateStr.length; i++) {
+      h ^= dateStr.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  _createDailyForDate(kstDate, prevStreak = 0, lastCompletedDate = null) {
+    const seed = this._hashDateSeed(kstDate);
+    const maps = this.balance.maps || [];
+    const targetMap = maps[seed % Math.max(1, maps.length)] || { id: 'zone_bukhan', name: '북한산 북부 암릉' };
+
+    const urgentPool = [
+      { id: 'u_zone_clean', title: `${targetMap.name} 무오인 출동 1회`, type: 'zone_clean', targetMapId: targetMap.id, goal: 1, reward: 80000 },
+      { id: 'u_observe', title: '야간 보호종 비사격 관찰 1회 달성', type: 'observe', goal: 1, reward: 80000 },
+      { id: 'u_capture2', title: '유해조수 2마리 포획 완료', type: 'captures', goal: 2, reward: 80000 }
+    ];
+    const urgentTpl = urgentPool[(seed >>> 3) % urgentPool.length];
+
+    const smallPool = [
+      { id: 'm_sortie', title: '사격 기록 출동 1회 완료', type: 'active_sortie', goal: 1, reward: 30000 },
+      { id: 'm_observe', title: '보호종 관찰 1회 성공', type: 'observe', goal: 1, reward: 40000 },
+      { id: 'm_clean', title: '비허가 오인 0건 출동 1회', type: 'clean_sortie', goal: 1, reward: 35000 },
+      { id: 'm_capture', title: '유해동물 2마리 포획', type: 'captures', goal: 2, reward: 40000 }
+    ];
+    const offset = (seed >>> 6) % smallPool.length;
+    const picked = [0, 1, 2].map((i) => {
+      const m = smallPool[(offset + i) % smallPool.length];
+      return { ...m, progress: 0, completed: false };
+    });
+
+    return {
+      date: kstDate,
+      streakDays: prevStreak,
+      lastCompletedDate,
+      urgent: { ...urgentTpl, progress: 0, completed: false },
+      missions: picked
+    };
+  }
+
+  _getNormalDailyObj() {
+    return this.isDemoMode && this._normalSnapshot
+      ? this._normalSnapshot.daily
+      : this.data.daily;
+  }
+
+  syncDaily(nowMs = Date.now()) {
+    const today = this._todayKstKey(nowMs);
+    const yesterday = this._yesterdayKstKey(nowMs);
+    const d = this._getNormalDailyObj();
+    if (!d || typeof d !== 'object' || d.date !== today) {
+      const prevStreak = d && (d.lastCompletedDate === today || d.lastCompletedDate === yesterday)
+        ? (d.streakDays || 0)
+        : 0;
+      const fresh = this._createDailyForDate(today, prevStreak, d?.lastCompletedDate || null);
+      if (this.isDemoMode && this._normalSnapshot) {
+        this._normalSnapshot.daily = fresh;
+      } else {
+        this.data.daily = fresh;
+        this.save();
+      }
+    }
+    return this._getNormalDailyObj();
+  }
+
+  getDailyStatus() {
+    const d = this.syncDaily();
+    return {
+      ...d,
+      isDemo: this.isDemoMode
+    };
+  }
+
+  recordSortieDaily({ mapId, shotsFired, totalCaptures, protectedKillCount, observedCount }) {
+    if (this.isDemoMode) {
+      return { rewardsEarned: 0, completedTitles: [], streakDays: this.getDailyStatus().streakDays, streakUpdated: false };
+    }
+    const d = this.syncDaily();
+    const today = this._todayKstKey();
+    const yesterday = this._yesterdayKstKey();
+
+    let rewardsEarned = 0;
+    const completedTitles = [];
+    const checkList = [d.urgent, ...(d.missions || [])].filter(Boolean);
+
+    checkList.forEach((m) => {
+      if (m.completed) return;
+      let inc = 0;
+      if (m.type === 'zone_clean' && mapId === m.targetMapId && protectedKillCount === 0 && shotsFired >= 1) inc = 1;
+      else if (m.type === 'observe') inc = observedCount || 0;
+      else if (m.type === 'captures') inc = totalCaptures || 0;
+      else if (m.type === 'active_sortie' && shotsFired >= 1) inc = 1;
+      else if (m.type === 'clean_sortie' && protectedKillCount === 0 && shotsFired >= 1) inc = 1;
+
+      if (inc > 0) {
+        m.progress = Math.min(m.goal, (m.progress || 0) + inc);
+        if (m.progress >= m.goal) {
+          m.completed = true;
+          rewardsEarned += m.reward;
+          completedTitles.push(m.title);
+        }
+      }
+    });
+
+    // Update KST streak when at least 1 real shot sortie is completed today
+    let streakUpdated = false;
+    if (shotsFired >= 1 && d.lastCompletedDate !== today) {
+      d.streakDays = d.lastCompletedDate === yesterday ? (d.streakDays || 0) + 1 : 1;
+      d.lastCompletedDate = today;
+      streakUpdated = true;
+    }
+
+    if (rewardsEarned > 0) {
+      this.addCash(rewardsEarned);
+    }
+    this.save();
+    return { rewardsEarned, completedTitles, streakDays: d.streakDays, streakUpdated };
   }
 
   load() {
@@ -151,8 +287,28 @@ export class GameState {
         },
         recentProtectedHistory: Array.isArray(rawCareer.recentProtectedHistory)
           ? rawCareer.recentProtectedHistory.filter((n) => typeof n === 'number' && Number.isFinite(n)).slice(-5)
-          : []
+          : [],
+        codex: {
+          observed: {
+            deer: nonNegInt(rawCareer.codex?.observed?.deer, 0),
+            raccoon_dog: nonNegInt(rawCareer.codex?.observed?.raccoon_dog, 0),
+            leopard_cat: nonNegInt(rawCareer.codex?.observed?.leopard_cat, 0)
+          },
+          rareBoarCaptures: nonNegInt(rawCareer.codex?.rareBoarCaptures, 0),
+          rareBoarSeen: nonNegInt(rawCareer.codex?.rareBoarSeen, 0)
+        }
       };
+
+      const rawDaily = parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : null;
+      const safeDaily = rawDaily && typeof rawDaily.date === 'string' && Array.isArray(rawDaily.missions) && rawDaily.urgent
+        ? {
+            date: rawDaily.date,
+            streakDays: nonNegInt(rawDaily.streakDays, 0),
+            lastCompletedDate: typeof rawDaily.lastCompletedDate === 'string' ? rawDaily.lastCompletedDate : null,
+            urgent: rawDaily.urgent,
+            missions: rawDaily.missions
+          }
+        : defaults.daily;
 
       this.data = {
         ...defaults,
@@ -184,9 +340,11 @@ export class GameState {
           ...(parsed.totalCaptures && typeof parsed.totalCaptures === 'object' ? parsed.totalCaptures : {})
         },
         career: safeCareer,
-        energy: safeEnergy
+        energy: safeEnergy,
+        daily: safeDaily
       };
       this.syncEnergy();
+      this.syncDaily();
 
       // Migrate v1 ownedGear if present
       if (Array.isArray(parsed.ownedGear)) {
@@ -590,11 +748,14 @@ export class GameState {
       : this.data.career;
   }
 
-  recordSortieCareer({ shotsFired, hits, captures, protectedKillCount, netProfit }) {
+  recordSortieCareer({ shotsFired, hits, captures, protectedKillCount, netProfit, observedProtected, rareBoarCaptures, rareBoarSeen }) {
     if (this.isDemoMode) return { rankBefore: this.getHunterRank(), rankAfter: this.getHunterRank(), changed: 0 };
 
     const rankBefore = this.getHunterRank();
     const c = this.data.career;
+    if (!c.codex) {
+      c.codex = { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
+    }
     c.sorties += 1;
     c.shotsFired += shotsFired || 0;
     c.hits += hits || 0;
@@ -603,6 +764,13 @@ export class GameState {
     c.captures.magpie += captures?.magpie || 0;
     c.captures.male_pheasant += captures?.male_pheasant || 0;
     c.protectedKills += protectedKillCount || 0;
+    if (observedProtected) {
+      c.codex.observed.deer += observedProtected.deer || 0;
+      c.codex.observed.raccoon_dog += observedProtected.raccoon_dog || 0;
+      c.codex.observed.leopard_cat += observedProtected.leopard_cat || 0;
+    }
+    c.codex.rareBoarCaptures += rareBoarCaptures || 0;
+    c.codex.rareBoarSeen += rareBoarSeen || 0;
     c.recentProtectedHistory.push(protectedKillCount || 0);
     if (c.recentProtectedHistory.length > 5) {
       c.recentProtectedHistory = c.recentProtectedHistory.slice(-5);

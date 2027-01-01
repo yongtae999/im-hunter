@@ -202,6 +202,17 @@
             </div>
           </div>
 
+          <!-- Daily Urgent Contract & Streak Compact Strip -->
+          <div id="lobby-daily-card" class="card daily-strip-card">
+            <div class="card-row-between">
+              <div class="daily-strip-left">
+                <span id="lobby-streak-badge" class="streak-pill mono">연속 0일</span>
+                <span id="lobby-urgent-text" class="daily-urgent-text">오늘의 긴급 의뢰 불러오는 중...</span>
+              </div>
+              <button id="btn-open-codex-quick" class="btn btn-ghost sm" type="button">도감·의뢰</button>
+            </div>
+          </div>
+
           <!-- Current Loadout Summary -->
           <div class="card loadout-card">
             <div class="card-row-between">
@@ -237,6 +248,7 @@
                 <h3 class="card-title">출동 산악 구역 선택 (5개 구역)</h3>
                 <span class="night-tag inline-icon-text"><svg class="ui-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg> 야간 고정</span>
               </div>
+              <div id="lobby-env-briefing" class="env-briefing-bar mono">기상: 맑음 · 반달 · 표준 배터리</div>
               <div id="map-list" class="map-list"></div>
             </div>
 
@@ -597,21 +609,31 @@
       </div>
     </div>
 
-    <!-- MODAL: CAREER RECORDS & HUNTER RANK -->
+    <!-- MODAL: CAREER RECORDS, DAILY & WILDLIFE CODEX -->
     <div id="modal-records" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-card records-card">
         <div class="modal-header">
-          <h3 class="modal-title">누적 기록실 · 포수 등급</h3>
+          <h3 class="modal-title">누적 기록실 · 도감 · 데일리</h3>
           <button id="btn-records-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
+        </div>
+        <div class="guide-tabs two-col mt-8">
+          <button id="rtab-career" class="guide-tab active" data-rtab="career" type="button">기록·등급</button>
+          <button id="rtab-codex" class="guide-tab" data-rtab="codex" type="button">도감·데일리</button>
         </div>
         <div id="records-demo-note" class="info-note mt-12 hidden">
           <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="flex-shrink:0;margin-top:2px;"><polygon points="6,4 19,12 6,20"/></svg>
-          <p>시연 프리셋 기록은 일반 세이브 누적 기록 및 등급에 합산되지 않습니다. 아래는 일반 세이브 기준 기록입니다.</p>
+          <p>시연 프리셋 기록은 일반 세이브 누적 기록·데일리·도감에 합산되지 않습니다. 아래는 일반 세이브 기준입니다.</p>
         </div>
-        <div id="records-rank-hero" class="records-rank-hero mt-12"></div>
-        <div id="records-next-goal" class="quiz-mini-summary mt-8"></div>
-        <div id="records-stats-grid" class="records-stats-grid mt-12"></div>
-        <div id="records-species-grid" class="records-species-grid mt-12"></div>
+        <div id="records-panel-career">
+          <div id="records-rank-hero" class="records-rank-hero mt-12"></div>
+          <div id="records-next-goal" class="quiz-mini-summary mt-8"></div>
+          <div id="records-stats-grid" class="records-stats-grid mt-12"></div>
+          <div id="records-species-grid" class="records-species-grid mt-12"></div>
+        </div>
+        <div id="records-panel-codex" class="hidden">
+          <div id="records-daily-box" class="daily-modal-box mt-12"></div>
+          <div id="records-codex-grid" class="codex-grid mt-12"></div>
+        </div>
         <button id="btn-records-close" class="btn btn-accent full mt-16" type="button">확인</button>
       </div>
     </div>

@@ -15,6 +15,20 @@ class App {
     this.engine = null;
     this.currentScreen = 'profile';
     this.lobbyMode = 'main';
+    this.nextEnvCond = null;
+    this.recordsTab = 'career';
+  }
+
+  _rollNextEnvironment() {
+    const cfg = this.balance?.environmentConditions;
+    if (!cfg) return null;
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    this.nextEnvCond = {
+      weather: pick(cfg.weathers),
+      moon: pick(cfg.moons),
+      battery: pick(cfg.batteries)
+    };
+    return this.nextEnvCond;
   }
 
   async init() {
@@ -54,6 +68,7 @@ class App {
     });
 
     this._bindGlobalUI();
+    this._rollNextEnvironment();
     this._initOpeningScreen();
     this._initGuideAndTutorial();
     this.renderAll();
@@ -446,9 +461,10 @@ class App {
       this.renderAll();
     });
 
-    // Records & Rank modal triggers
-    const openRecords = () => {
+    // Records, Daily & Codex modal triggers
+    const openRecords = (tab = 'career') => {
       sound.playClick();
+      this.recordsTab = tab;
       this._renderRecordsModal();
       document.getElementById('modal-records').classList.remove('hidden');
     };
@@ -456,10 +472,18 @@ class App {
       sound.playClick();
       document.getElementById('modal-records').classList.add('hidden');
     };
-    document.getElementById('hud-rank-badge').addEventListener('click', openRecords);
-    document.getElementById('btn-open-records').addEventListener('click', openRecords);
+    document.getElementById('hud-rank-badge').addEventListener('click', () => openRecords('career'));
+    document.getElementById('btn-open-records').addEventListener('click', () => openRecords('career'));
+    document.getElementById('btn-open-codex-quick')?.addEventListener('click', () => openRecords('codex'));
     document.getElementById('btn-records-close').addEventListener('click', closeRecords);
     document.getElementById('btn-records-close-x').addEventListener('click', closeRecords);
+    document.querySelectorAll('[data-rtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playClick();
+        this.recordsTab = btn.dataset.rtab;
+        this._renderRecordsModal();
+      });
+    });
 
     // Lobby screen
     document.getElementById('btn-open-shop-quick').addEventListener('click', () => {
@@ -543,9 +567,11 @@ class App {
       }
 
       this.navigate('game');
+      const envForSortie = this.nextEnvCond || this._rollNextEnvironment();
       this.engine.startSession({
         mode: 'main',
-        mapId: this.state.data.selectedMapId
+        mapId: this.state.data.selectedMapId,
+        envCond: envForSortie
       });
     });
 
@@ -558,9 +584,10 @@ class App {
       });
     });
 
-    // Settlement buttons
+    // Settlement buttons (roll fresh environment for next sortie)
     document.getElementById('btn-settle-lobby').addEventListener('click', () => {
       sound.playClick();
+      this._rollNextEnvironment();
       document.getElementById('modal-settlement').classList.add('hidden');
       this.renderAll();
       this.navigate('lobby');
@@ -569,6 +596,7 @@ class App {
 
     document.getElementById('btn-settle-shop').addEventListener('click', () => {
       sound.playClick();
+      this._rollNextEnvironment();
       document.getElementById('modal-settlement').classList.add('hidden');
       this.renderAll();
       this.navigate('shop');
@@ -760,6 +788,28 @@ class App {
 
   _renderLobby() {
     this._renderEnergyBar();
+
+    // Daily urgent contract & KST streak strip
+    const daily = this.state.getDailyStatus();
+    const streakEl = document.getElementById('lobby-streak-badge');
+    const urgentEl = document.getElementById('lobby-urgent-text');
+    if (streakEl && urgentEl && daily) {
+      const doneSmall = (daily.missions || []).filter((m) => m.completed).length;
+      streakEl.textContent = `연속 ${daily.streakDays || 0}일`;
+      urgentEl.textContent = daily.urgent?.completed
+        ? `긴급 완료 · 소형 ${doneSmall}/3`
+        : `[긴급] ${daily.urgent?.title || ''} (${doneSmall}/3)`;
+    }
+
+    // Pre-sortie 1-line environment briefing
+    const envEl = document.getElementById('lobby-env-briefing');
+    if (envEl) {
+      const env = this.nextEnvCond || this._rollNextEnvironment();
+      if (env) {
+        envEl.textContent = `출동 기상: ${env.weather.label} · ${env.moon.label} · ${env.battery.label}`;
+      }
+    }
+
     const weapon = this.state.getEquippedWeapon();
     const ammo = this.state.getEquippedAmmo();
     const ammoCount = this.state.getEquippedAmmoCount();
@@ -915,8 +965,9 @@ class App {
 
     const acc = report.shotsFired > 0 ? Math.round((report.hits / report.shotsFired) * 100) : 0;
     const reasonTag = report.reason === 'retreat' ? '중도 귀환(조기 정산)' : '작전 종료';
+    const envSuffix = report.envSummary ? ` · ${report.envSummary}` : '';
     document.getElementById('settle-subtitle').textContent =
-      `${report.mapName} · ${reasonTag} · 사격 ${report.shotsFired}발 (명중률 ${acc}%) · 탐지 ${report.detectionsRecorded}회`;
+      `${report.mapName} · ${reasonTag}${envSuffix} · 사격 ${report.shotsFired}발 (명중률 ${acc}%) · 탐지 ${report.detectionsRecorded}회`;
 
     const aCfg = this.balance.animals;
     const speciesOrder = report.isBird
@@ -985,11 +1036,31 @@ class App {
       `
       : '';
 
+    const observeBonusRowHtml = !report.isPractice && !report.isBird && (report.observationBonusTotal || 0) > 0
+      ? `
+        <div class="settle-row">
+          <span>보호종 관찰 보너스 <span class="muted">(${report.observedCount}건 · 비사격 식별)</span></span>
+          <span class="mono" style="color:var(--accent)">+${formatWon(report.observationBonusTotal)}</span>
+        </div>
+      `
+      : '';
+
+    const dailyRewardRowHtml = !report.isPractice && !report.isDemoMode && (report.dailyOutcome?.rewardsEarned || 0) > 0
+      ? `
+        <div class="settle-row">
+          <span>데일리 의뢰 보상 <span class="muted">(${report.dailyOutcome.completedTitles.length}건 달성)</span></span>
+          <span class="mono" style="color:var(--accent)">+${formatWon(report.dailyOutcome.rewardsEarned)}</span>
+        </div>
+      `
+      : '';
+
     document.getElementById('settle-ledger').innerHTML = `
       <div class="settle-row">
         <span>포획 보상 합계</span>
         <span class="mono">${formatWon(report.captureReward, report.captureReward > 0)}</span>
       </div>
+      ${observeBonusRowHtml}
+      ${dailyRewardRowHtml}
       <div class="settle-row">
         <span>출동비 <span class="muted">(${dispatchLabel})</span></span>
         <span class="mono">${formatWon(report.dispatchFeePaid, report.dispatchFeePaid > 0)}</span>
@@ -1030,8 +1101,57 @@ class App {
   _renderRecordsModal() {
     const rank = this.state.getHunterRank();
     const c = rank.career;
+    const isCodexTab = this.recordsTab === 'codex';
+
+    document.getElementById('rtab-career')?.classList.toggle('active', !isCodexTab);
+    document.getElementById('rtab-codex')?.classList.toggle('active', isCodexTab);
+    document.getElementById('records-panel-career')?.classList.toggle('hidden', isCodexTab);
+    document.getElementById('records-panel-codex')?.classList.toggle('hidden', !isCodexTab);
 
     document.getElementById('records-demo-note').classList.toggle('hidden', !this.state.isDemoMode);
+
+    // Daily Missions & Wildlife Codex Panel
+    const dailyBox = document.getElementById('records-daily-box');
+    const codexGrid = document.getElementById('records-codex-grid');
+    if (dailyBox && codexGrid) {
+      const d = this.state.getDailyStatus();
+      const allDaily = [
+        { ...d.urgent, isUrgent: true },
+        ...(d.missions || []).map((m) => ({ ...m, isUrgent: false }))
+      ];
+      dailyBox.innerHTML = `
+        <div class="card-row-between">
+          <strong style="font-size:12.5px;">오늘의 긴급 출동 (${d.date} KST)</strong>
+          <span class="streak-pill mono">연속 ${d.streakDays || 0}일 출동</span>
+        </div>
+        ${allDaily.map((m) => `
+          <div class="daily-row ${m.isUrgent ? 'urgent' : ''} ${m.completed ? 'done' : ''}">
+            <span>${m.isUrgent ? '[긴급] ' : ''}${m.title}</span>
+            <span class="daily-row-meta mono">${m.completed ? '완료' : `${m.progress || 0}/${m.goal}`} · +${(m.reward / 10000).toFixed(0)}만</span>
+          </div>
+        `).join('')}
+      `;
+
+      const codex = c.codex || { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
+      const entries = [
+        { name: '멧돼지', role: '유해', count: c.captures.boar || 0, label: `포획 ${c.captures.boar || 0}마리`, seen: (c.captures.boar || 0) > 0, rare: false },
+        { name: '대형 수퇘지 (희귀)', role: '희귀', count: codex.rareBoarCaptures || 0, label: `조우 ${codex.rareBoarSeen || 0} · 포획 ${codex.rareBoarCaptures || 0}`, seen: (codex.rareBoarSeen || 0) > 0 || (codex.rareBoarCaptures || 0) > 0, rare: true },
+        { name: '고라니', role: '유해', count: c.captures.water_deer || 0, label: `포획 ${c.captures.water_deer || 0}마리`, seen: (c.captures.water_deer || 0) > 0, rare: false },
+        { name: '까치 · 수꿩', role: '주간', count: (c.captures.magpie || 0) + (c.captures.male_pheasant || 0), label: `까치 ${c.captures.magpie || 0} · 수꿩 ${c.captures.male_pheasant || 0}`, seen: (c.captures.magpie || 0) + (c.captures.male_pheasant || 0) > 0, rare: false },
+        { name: '사슴 (보호)', role: '관찰', count: codex.observed?.deer || 0, label: `비사격 관찰 ${codex.observed?.deer || 0}회`, seen: (codex.observed?.deer || 0) > 0, rare: false },
+        { name: '너구리 (보호)', role: '관찰', count: codex.observed?.raccoon_dog || 0, label: `비사격 관찰 ${codex.observed?.raccoon_dog || 0}회`, seen: (codex.observed?.raccoon_dog || 0) > 0, rare: false },
+        { name: '삵 (보호)', role: '관찰', count: codex.observed?.leopard_cat || 0, label: `비사격 관찰 ${codex.observed?.leopard_cat || 0}회`, seen: (codex.observed?.leopard_cat || 0) > 0, rare: false }
+      ];
+      codexGrid.innerHTML = entries.map((e) => `
+        <div class="codex-item ${e.rare ? 'rare' : ''}">
+          <div class="codex-item-top">
+            <span>${e.name}</span>
+            <span class="codex-tag ${e.seen ? 'seen' : ''}">${e.seen ? '확인됨' : '미발견'}</span>
+          </div>
+          <div class="codex-sub mono">${e.label}</div>
+        </div>
+      `).join('');
+    }
 
     document.getElementById('records-rank-hero').innerHTML = `
       ${getHunterAvatarSvg(rank.id)}

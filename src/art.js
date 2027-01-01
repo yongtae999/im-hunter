@@ -203,13 +203,16 @@ export function getItemIllustrationSvg(category, id, compact = false) {
   `, '#ff9800');
 }
 
-// 4-Tier Hunter Rank Character Portrait SVG
+// 7-Tier Hunter Rank Character Portrait SVG
 export function getHunterAvatarSvg(rankId = 'rookie') {
   const themes = {
-    rookie: { ring: '#c49266', bg1: '#2b2019', bg2: '#14110f', coat: '#54463b', hat: '#6d5846', accent: '#d8a97e', gear: '' },
-    standard: { ring: '#3b9eff', bg1: '#15273a', bg2: '#0d1520', coat: '#2c4257', hat: '#d97724', accent: '#7bc0ff', gear: '<rect x="26" y="42" width="12" height="5" rx="2" fill="#f97316"/>' },
-    expert: { ring: '#35d07f', bg1: '#112e26', bg2: '#0a1715', coat: '#203d34', hat: '#2c4f43', accent: '#79f2b2', gear: '<rect x="22" y="22" width="20" height="5" rx="2" fill="#35d07f"/><circle cx="27" cy="24.5" r="2" fill="#081a14"/><circle cx="37" cy="24.5" r="2" fill="#081a14"/>' },
-    legend: { ring: '#f6b73c', bg1: '#302411', bg2: '#14100a', coat: '#2c2924', hat: '#3d3320', accent: '#ffe28a', gear: '<path d="M20 24 L44 24 L41 30 L23 30 Z" fill="#f6b73c"/><circle cx="27" cy="27" r="2" fill="#ff5722"/><circle cx="37" cy="27" r="2" fill="#ff5722"/>' }
+    rookie: { ring: '#8a9e9a', bg1: '#1c2426', bg2: '#0f1416', coat: '#3c484a', hat: '#4d5c5f', accent: '#9bb2ad', gear: '' },
+    apprentice: { ring: '#7fa89e', bg1: '#172729', bg2: '#0d1518', coat: '#32484a', hat: '#435d60', accent: '#a8cfc6', gear: '' },
+    standard: { ring: '#5e9e90', bg1: '#132829', bg2: '#0b1619', coat: '#274446', hat: '#375e60', accent: '#8ad4c4', gear: '<rect x="26" y="42" width="12" height="5" rx="2" fill="#35d07f" fill-opacity="0.65"/>' },
+    skilled: { ring: '#44b888', bg1: '#112c26', bg2: '#091715', coat: '#22443b', hat: '#2f5c50', accent: '#79e8b8', gear: '<rect x="24" y="22" width="16" height="4.5" rx="2" fill="#44b888"/>' },
+    veteran: { ring: '#35d07f', bg1: '#112e26', bg2: '#0a1715', coat: '#203d34', hat: '#2c4f43', accent: '#79f2b2', gear: '<rect x="22" y="22" width="20" height="5" rx="2" fill="#35d07f"/><circle cx="27" cy="24.5" r="2" fill="#081a14"/><circle cx="37" cy="24.5" r="2" fill="#081a14"/>' },
+    master: { ring: '#6ef0aa', bg1: '#14332a', bg2: '#0a1915', coat: '#1e3c35', hat: '#285247', accent: '#a8ffd0', gear: '<path d="M21 23 L43 23 L41 29 L23 29 Z" fill="#35d07f"/><circle cx="27" cy="26" r="2" fill="#071812"/><circle cx="37" cy="26" r="2" fill="#071812"/>' },
+    legend: { ring: '#98ffca', bg1: '#1a382c', bg2: '#0a1612', coat: '#23362f', hat: '#2d473d', accent: '#d8ffea', gear: '<path d="M20 23 L44 23 L41 29.5 L23 29.5 Z" fill="#79f2b2"/><circle cx="27" cy="26.2" r="2" fill="#e25454"/><circle cx="37" cy="26.2" r="2" fill="#e25454"/>' }
   };
   const t = themes[rankId] || themes.rookie;
   return `
@@ -267,10 +270,13 @@ export function getUiIconSvg(name, size = 16) {
     ranger_kim: '<path d="M12 3l7 3v5c0 4.5-3 7.8-7 10-4-2.2-7-5.5-7-10V6l7-3z"/><circle cx="12" cy="11" r="2.2"/>',
     hunter_han: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>',
     scout_park: '<circle cx="12" cy="12" r="8.5"/><polygon points="12,6.5 14.5,12 12,17.5 9.5,12"/>',
-    rookie: '<path d="M6 14l6-5 6 5"/>',
+    rookie: '<path d="M7 15l5-4 5 4"/>',
+    apprentice: '<path d="M7 13l5-4 5 4"/><line x1="8" y1="17" x2="16" y2="17"/>',
     standard: '<path d="M6 12l6-5 6 5M6 17l6-5 6 5"/>',
-    expert: '<path d="M6 10l6-5 6 5M6 15l6-5 6 5M6 20l6-5 6 5"/>',
-    legend: '<polygon points="12,3 14.6,8.6 20.8,9.3 16.2,13.5 17.4,19.6 12,16.6 6.6,19.6 7.8,13.5 3.2,9.3 9.4,8.6"/>'
+    skilled: '<path d="M6 11l6-5 6 5M6 16l6-5 6 5"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/>',
+    veteran: '<path d="M6 10l6-5 6 5M6 15l6-5 6 5M6 20l6-5 6 5"/>',
+    master: '<polygon points="12,3 15,9 21,10 16.5,14 17.5,20 12,17 6.5,20 7.5,14 3,10 9,9"/>',
+    legend: '<polygon points="12,2.5 14.8,8.4 21.2,9.2 16.4,13.6 17.6,20 12,16.8 6.4,20 7.6,13.6 2.8,9.2 9.2,8.4"/><circle cx="12" cy="12" r="2" fill="currentColor"/>'
   };
   const body = paths[name] || paths.target;
   return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

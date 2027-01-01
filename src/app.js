@@ -1054,6 +1054,15 @@ class App {
       `
       : '';
 
+    const maintenanceRowHtml = !report.isPractice && !report.isBird && (report.maintenanceCost || 0) > 0
+      ? `
+        <div class="settle-row">
+          <span>장비 유지비 <span class="muted">(고등급 총기 운용)</span></span>
+          <span class="mono" style="color:var(--danger)">-${formatWon(report.maintenanceCost)}</span>
+        </div>
+      `
+      : '';
+
     document.getElementById('settle-ledger').innerHTML = `
       <div class="settle-row">
         <span>포획 보상 합계</span>
@@ -1065,6 +1074,7 @@ class App {
         <span>출동비 <span class="muted">(${dispatchLabel})</span></span>
         <span class="mono">${formatWon(report.dispatchFeePaid, report.dispatchFeePaid > 0)}</span>
       </div>
+      ${maintenanceRowHtml}
       ${protectedFineRowHtml}
       ${penaltyRowHtml}
       <div class="settle-row">

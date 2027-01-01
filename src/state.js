@@ -74,6 +74,7 @@ export class GameState {
     }
 
     return {
+      schemaVersion: 3,
       playerName: '김헌터',
       characterId: defaultChar.id,
       licensePassed: false,
@@ -313,6 +314,7 @@ export class GameState {
       this.data = {
         ...defaults,
         ...parsed,
+        schemaVersion: 3,
         playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim() ? parsed.playerName.trim() : defaults.playerName,
         cash: Math.max(this.balance.economy.minCashFloor ?? 0, finiteNum(parsed.cash, defaults.cash)),
         ownedWeapons: Array.isArray(parsed.ownedWeapons) && parsed.ownedWeapons.length > 0 ? parsed.ownedWeapons : defaults.ownedWeapons,
@@ -346,16 +348,19 @@ export class GameState {
       this.syncEnergy();
       this.syncDaily();
 
-      // Migrate v1 ownedGear if present
-      if (Array.isArray(parsed.ownedGear)) {
-        if (parsed.ownedGear.includes('thermal_camera') && !this.data.ownedThermal.includes('thermal_t3')) {
-          this.data.ownedThermal.push('thermal_t3');
-          this.data.equippedThermalId = 'thermal_t3';
+      // Migrate v1/v2 (4-tier) saves to schemaVersion 3 (7-tier rank + codex + daily)
+      if ((parsed.schemaVersion || 1) < 3) {
+        if (Array.isArray(parsed.ownedGear)) {
+          if (parsed.ownedGear.includes('thermal_camera') && !this.data.ownedThermal.includes('thermal_t3')) {
+            this.data.ownedThermal.push('thermal_t3');
+            this.data.equippedThermalId = 'thermal_t3';
+          }
+          if (parsed.ownedGear.includes('hunting_dog') && !this.data.ownedDogs.includes('dog_t2')) {
+            this.data.ownedDogs.push('dog_t2');
+            this.data.equippedDogId = 'dog_t2';
+          }
         }
-        if (parsed.ownedGear.includes('hunting_dog') && !this.data.ownedDogs.includes('dog_t2')) {
-          this.data.ownedDogs.push('dog_t2');
-          this.data.equippedDogId = 'dog_t2';
-        }
+        this.save();
       }
     } catch {
       // Ignore corrupt localStorage and keep defaults
@@ -798,44 +803,60 @@ export class GameState {
     const recent5ProtectedSum = recent5.reduce((acc, v) => acc + v, 0);
     const recent5Clean = recent5.length > 0 && recent5ProtectedSum === 0;
 
-    // 4-tier rank evaluation:
-    // 4) 레전드포수: 총 포획 >= 50 & 명중률 >= 70% & 누적 수익 >= 3,000,000원
-    // 3) 전문가포수: 총 포획 >= 20 & 명중률 >= 55% & 최근 5판 비허가 0건
-    // 2) 일반포수: 총 포획 >= 5 & 명중률 >= 35% & 비허가 오인 포획 2건 이하(다수 아님)
-    // 1) 똥포수: 초기 시작 / 명중률 30% 미만 / 비허가 포획 다수
+    const codex = c.codex || { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
+    const totalObserved =
+      (codex.observed?.deer || 0) +
+      (codex.observed?.raccoon_dog || 0) +
+      (codex.observed?.leopard_cat || 0);
+    const rareBoars = codex.rareBoarCaptures || 0;
+    const sorties = c.sorties || 0;
+
+    // 7-tier composite Hunter Rank evaluation:
+    // 7) 레전드포수: 포획>=75, 명중>=72%, 누적수익>=500만, 관찰>=12, 희귀 수퇘지>=3, 최근5판 무오인
+    // 6) 마스터포수: 포획>=50, 명중>=66%, 누적수익>=250만, 희귀 수퇘지>=1, 최근5판 무오인
+    // 5) 베테랑포수: 포획>=32, 명중>=58%, 출동>=10, 관찰>=6, 최근5판 무오인
+    // 4) 숙련포수: 포획>=18, 명중>=48%, 관찰>=3, 최근5판 무오인
+    // 3) 일반포수: 포획>=8, 명중>=38%, 관찰>=1, 최근5판 비허가<=1
+    // 2) 수습포수: 포획>=3, 출동>=2, 명중>=25%
+    // 1) 똥포수: 초기 시작 / 기준 미달
     let rank;
-    if (totalCaptures >= 50 && accuracy >= 70 && c.totalProfit >= 3000000) {
-      rank = { tier: 4, id: 'legend', icon: '★', name: '레전드포수', cls: 'rank-legend' };
-    } else if (totalCaptures >= 20 && accuracy >= 55 && recent5Clean) {
-      rank = { tier: 3, id: 'expert', icon: '▲', name: '전문가포수', cls: 'rank-expert' };
-    } else if (totalCaptures >= 5 && accuracy >= 35 && recent5ProtectedSum <= 1) {
-      rank = { tier: 2, id: 'standard', icon: '◆', name: '일반포수', cls: 'rank-standard' };
+    if (totalCaptures >= 75 && accuracy >= 72 && c.totalProfit >= 5000000 && totalObserved >= 12 && rareBoars >= 3 && recent5Clean) {
+      rank = { tier: 7, id: 'legend', icon: '★', name: '레전드포수', cls: 'rank-legend' };
+    } else if (totalCaptures >= 50 && accuracy >= 66 && c.totalProfit >= 2500000 && rareBoars >= 1 && recent5Clean) {
+      rank = { tier: 6, id: 'master', icon: '✦', name: '마스터포수', cls: 'rank-master' };
+    } else if (totalCaptures >= 32 && accuracy >= 58 && sorties >= 10 && totalObserved >= 6 && recent5Clean) {
+      rank = { tier: 5, id: 'veteran', icon: '▲', name: '베테랑포수', cls: 'rank-veteran' };
+    } else if (totalCaptures >= 18 && accuracy >= 48 && totalObserved >= 3 && recent5Clean) {
+      rank = { tier: 4, id: 'skilled', icon: '◆', name: '숙련포수', cls: 'rank-skilled' };
+    } else if (totalCaptures >= 8 && accuracy >= 38 && totalObserved >= 1 && recent5ProtectedSum <= 1) {
+      rank = { tier: 3, id: 'standard', icon: '◇', name: '일반포수', cls: 'rank-standard' };
+    } else if (totalCaptures >= 3 && sorties >= 2 && accuracy >= 25) {
+      rank = { tier: 2, id: 'apprentice', icon: '▹', name: '수습포수', cls: 'rank-apprentice' };
     } else {
       rank = { tier: 1, id: 'rookie', icon: '•', name: '똥포수', cls: 'rank-rookie' };
     }
 
     // Compute next rank requirements text
-    let nextGoal = '최고 등급 달성!';
+    let nextGoal = '최고 등급(7/7 레전드포수) 달성!';
     if (rank.tier === 1) {
-      const remCap = Math.max(0, 5 - totalCaptures);
-      const accHint = accuracy < 35 ? `명중률 35% 이상 (현재 ${accuracy}%)` : '명중률 조건 충족';
-      const protHint = recent5ProtectedSum > 1 ? ' · 최근 비허가 포획 줄이기' : '';
-      nextGoal = `다음 등급 [일반포수]: 포획 ${remCap}마리 추가 · ${accHint}${protHint}`;
+      nextGoal = `다음 [수습포수]: 포획 ${Math.max(0, 3 - totalCaptures)}마리 · 출동 ${Math.max(0, 2 - sorties)}회 · 명중률 25%+`;
     } else if (rank.tier === 2) {
-      const remCap = Math.max(0, 20 - totalCaptures);
-      const accHint = accuracy < 55 ? `명중률 55% 이상 (현재 ${accuracy}%)` : '명중률 충족';
-      const cleanHint = recent5Clean ? '최근 5판 무오인 충족' : `최근 5판 비허가 ${recent5ProtectedSum}건 (0건 필요)`;
-      nextGoal = `다음 등급 [전문가포수]: 포획 ${remCap}마리 추가 · ${accHint} · ${cleanHint}`;
+      nextGoal = `다음 [일반포수]: 포획 ${Math.max(0, 8 - totalCaptures)}마리 · 명중률 38%+ · 보호종 관찰 ${Math.max(0, 1 - totalObserved)}회`;
     } else if (rank.tier === 3) {
-      const remCap = Math.max(0, 50 - totalCaptures);
-      const remProfit = Math.max(0, 3000000 - c.totalProfit);
-      const accHint = accuracy < 70 ? `명중률 70% 이상 (현재 ${accuracy}%)` : '명중률 충족';
-      nextGoal = `다음 등급 [레전드포수]: 포획 ${remCap}마리 · ${accHint} · 누적수익 ${formatWon(remProfit)} 추가`;
+      nextGoal = `다음 [숙련포수]: 포획 ${Math.max(0, 18 - totalCaptures)}마리 · 명중률 48%+ · 관찰 ${Math.max(0, 3 - totalObserved)}회 · 최근 5판 무오인`;
+    } else if (rank.tier === 4) {
+      nextGoal = `다음 [베테랑포수]: 포획 ${Math.max(0, 32 - totalCaptures)}마리 · 출동 ${Math.max(0, 10 - sorties)}회 · 관찰 ${Math.max(0, 6 - totalObserved)}회 · 명중 58%+`;
+    } else if (rank.tier === 5) {
+      nextGoal = `다음 [마스터포수]: 포획 ${Math.max(0, 50 - totalCaptures)}마리 · 수익 ${formatWon(Math.max(0, 2500000 - c.totalProfit))} · 희귀 수퇘지 ${Math.max(0, 1 - rareBoars)}마리`;
+    } else if (rank.tier === 6) {
+      nextGoal = `다음 [레전드포수]: 포획 ${Math.max(0, 75 - totalCaptures)}마리 · 수익 ${formatWon(Math.max(0, 5000000 - c.totalProfit))} · 관찰 ${Math.max(0, 12 - totalObserved)}회 · 희귀 ${Math.max(0, 3 - rareBoars)}마리`;
     }
 
     return {
       ...rank,
       totalCaptures,
+      totalObserved,
+      rareBoars,
       accuracy,
       recent5Clean,
       recent5ProtectedSum,

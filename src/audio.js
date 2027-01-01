@@ -152,7 +152,10 @@ class SoundEngine {
     }
     this._initGraph(this.ctx);
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      try {
+        const res = this.ctx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {}
     }
     return this.ctx;
   }

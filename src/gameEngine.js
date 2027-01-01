@@ -65,6 +65,12 @@ export class HuntingGameEngine {
     this.lastTs = 0;
     this._toastClearTimer = null;
     this._damageFlashTimer = null;
+    this._resizeRetryCount = 0;
+    this._resizeObserver = null;
+    this._activeFirePointerId = null;
+    this._lastFireTs = 0;
+    this.viewW = 0;
+    this.viewH = 0;
 
     this.session = null;
     this.dragging = false;
@@ -151,7 +157,38 @@ export class HuntingGameEngine {
         fn();
       });
     };
-    bindTap(this.els.btnFire, () => this.fire());
+    // Immediate pointerdown firing for fire button with duplicate-pointer, reload, empty-mag & double-fire guards
+    if (this.els.btnFire) {
+      this.els.btnFire.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this._activeFirePointerId !== null && this._activeFirePointerId !== e.pointerId) return;
+        const now = performance.now();
+        if (now - this._lastFireTs < 140) return;
+        this._activeFirePointerId = e.pointerId;
+        this._lastFireTs = now;
+        this.els.btnFire.classList.add('firing');
+        this.fire();
+      });
+      const releaseFire = (e) => {
+        e?.stopPropagation?.();
+        if (this._activeFirePointerId === null || !e || this._activeFirePointerId === e.pointerId) {
+          this._activeFirePointerId = null;
+          this.els.btnFire.classList.remove('firing');
+        }
+      };
+      this.els.btnFire.addEventListener('pointerup', releaseFire);
+      this.els.btnFire.addEventListener('pointercancel', releaseFire);
+      this.els.btnFire.addEventListener('pointerleave', releaseFire);
+      // Fallback for keyboard / automated click() without double-firing after pointerdown
+      this.els.btnFire.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const now = performance.now();
+        if (now - this._lastFireTs < 180) return;
+        this._lastFireTs = now;
+        this.fire();
+      });
+    }
     bindTap(this.els.btnReload, () => this.startReload());
     bindTap(this.els.btnThermal, () => this.toggleThermal());
     bindTap(this.els.btnScope, () => this.toggleScope());
@@ -226,16 +263,46 @@ export class HuntingGameEngine {
     window.addEventListener('resize', () => {
       if (this.running) this._resizeCanvas();
     });
+
+    if (typeof ResizeObserver === 'function' && this.canvas?.parentElement) {
+      this._resizeObserver = new ResizeObserver(() => {
+        if (this.running && this._resizeCanvas() && this.session) {
+          this._render();
+          this._renderRadar();
+        }
+      });
+      this._resizeObserver.observe(this.canvas.parentElement);
+    }
   }
 
   _resizeCanvas() {
-    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const parent = this.canvas?.parentElement;
+    if (!parent) return false;
+    const rect = parent.getBoundingClientRect();
+    const cssW = Math.floor(rect.width);
+    const cssH = Math.floor(rect.height);
+    if (cssW <= 0 || cssH <= 0) {
+      this.viewW = 0;
+      this.viewH = 0;
+      return false;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.max(300, Math.floor(rect.width * dpr));
-    this.canvas.height = Math.max(400, Math.floor(rect.height * dpr));
+    const bufW = Math.floor(cssW * dpr);
+    const bufH = Math.floor(cssH * dpr);
+    if (bufW <= 0 || bufH <= 0) {
+      this.viewW = 0;
+      this.viewH = 0;
+      return false;
+    }
+    if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
+      this.canvas.width = bufW;
+      this.canvas.height = bufH;
+    }
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.viewW = rect.width;
-    this.viewH = rect.height;
+    this.viewW = cssW;
+    this.viewH = cssH;
+    this._resizeRetryCount = 0;
+    return true;
   }
 
   startSession({ mode, mapId, practiceSpecies, envCond }) {
@@ -402,8 +469,14 @@ export class HuntingGameEngine {
 
     this.running = true;
     this.paused = false;
+    this._resizeRetryCount = 0;
+    this._activeFirePointerId = null;
     this.lastTs = performance.now();
-    sound.startAmbience(isBird || isPractice ? 'day' : 'night', map.theme || 'alpine_rock', env);
+    try {
+      sound.startAmbience(isBird || isPractice ? 'day' : 'night', map.theme || 'alpine_rock', env);
+    } catch {
+      // Never allow audio initialization errors to block the game render loop
+    }
     if (!isPractice && !isBird) {
       this._pushToast(`기상: ${env.weather.label} · ${env.moon.label} · ${env.battery.label}`, '');
     } else if (usedConsumables.length > 0) {
@@ -666,7 +739,8 @@ export class HuntingGameEngine {
           ? randRange(-6.8, -3.2) // Low crouched posture near bush border
           : randRange(-4.5, 0.8);
     const isRareBoar = !s.isPractice && !s.isBird && speciesId === 'boar' && Math.random() < (this.balance.gameplay.rareBoarChance ?? 0.16);
-    const maxHpVal = spec.hp + (isRareBoar ? 35 : 0);
+    const zoneHpMult = !s.isPractice && !s.isBird ? (s.map.scaling?.hpMult ?? 1.0) : 1.0;
+    const maxHpVal = Math.round((spec.hp + (isRareBoar ? 35 : 0)) * zoneHpMult);
     const animal = {
       uid: Math.random().toString(36).slice(2, 8),
       speciesId,
@@ -835,10 +909,11 @@ export class HuntingGameEngine {
         }
       }
 
-      // Closer distance = higher accuracy, but sharply higher flee probability
+      // Closer distance = higher accuracy, but sharply higher flee probability (scaled by zone difficulty)
       if (!a.fleeing && !a.birdState) {
+        const zoneFleeMult = !s.isPractice && !s.isBird ? (s.map.scaling?.fleeMult ?? 1.0) : 1.0;
         const proximityFactor = clamp((200 - a.distance) / 130, 0, 1.35);
-        const fleeChance = a.spec.baseFleeChance * (0.4 + proximityFactor * a.spec.closeFleeMultiplier) * (s.buffs?.fleeMult || 1.0);
+        const fleeChance = a.spec.baseFleeChance * (0.4 + proximityFactor * a.spec.closeFleeMultiplier) * (s.buffs?.fleeMult || 1.0) * zoneFleeMult;
         if (Math.random() < fleeChance) {
           a.fleeing = true;
           a.fleeTimer = 4.5;
@@ -1272,6 +1347,18 @@ export class HuntingGameEngine {
     const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
     this.lastTs = ts;
 
+    // Guard against 0x0 canvas right after display:none -> flex transition
+    if (this.viewW <= 0 || this.viewH <= 0 || this.canvas.width <= 0 || this.canvas.height <= 0) {
+      const ok = this._resizeCanvas();
+      if (!ok) {
+        this._resizeRetryCount += 1;
+        if (this._resizeRetryCount <= 30) {
+          this.rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+        }
+        return;
+      }
+    }
+
     if (!this.paused) {
       this._update(dt);
     }
@@ -1623,10 +1710,11 @@ export class HuntingGameEngine {
           }
         }
 
+        const zoneSpeedMult = !s.isPractice && !s.isBird ? (s.map.scaling?.speedMult ?? 1.0) : 1.0;
         if (a.fleeing) {
           a.pose = 'flee';
           a.gaitPhase += dt * 13.5;
-          a.yaw += a.dir * a.spec.fleeSpeedDegPerSec * dt;
+          a.yaw += a.dir * a.spec.fleeSpeedDegPerSec * zoneSpeedMult * dt;
           a.distance += 26 * dt;
           a.fleeTimer -= dt;
           if (!a.spec.airborne && Math.random() < 0.35) {
@@ -1659,9 +1747,10 @@ export class HuntingGameEngine {
           }
 
           if (a.pose !== 'idle') {
-            // Link stride rate directly to travel speed so feet match ground movement
-            a.gaitPhase += dt * Math.max(4.5, a.spec.speedDegPerSec * 0.72);
-            a.yaw += a.dir * a.spec.speedDegPerSec * dt;
+            // Link stride rate directly to travel speed so feet match ground movement (scaled by zone difficulty)
+            const effSpeed = a.spec.speedDegPerSec * zoneSpeedMult;
+            a.gaitPhase += dt * Math.max(4.5, effSpeed * 0.72);
+            a.yaw += a.dir * effSpeed * dt;
 
             // Diagonal depth movement (approach/retreat on mountain slope)
             a.depthFlipTimer -= dt;
@@ -1689,11 +1778,12 @@ export class HuntingGameEngine {
         }
       }
 
-      // Check foreground cover occlusion for Water Deer, Deer, Raccoon Dog
+      // Check foreground cover occlusion for Water Deer, Deer, Raccoon Dog (wider in higher zones)
       a.inCover = false;
+      const zoneCoverRadius = 4.5 * (!s.isPractice && !s.isBird ? (s.map.scaling?.coverMult ?? 1.0) : 1.0);
       if ((a.speciesId === 'water_deer' || a.speciesId === 'deer' || a.speciesId === 'raccoon_dog') && !a.charging) {
         for (const bush of s.coverBushes) {
-          if (Math.abs(a.yaw - bush.yaw) < 4.5) {
+          if (Math.abs(a.yaw - bush.yaw) < zoneCoverRadius) {
             a.inCover = true;
             break;
           }
@@ -2894,8 +2984,11 @@ export class HuntingGameEngine {
 
     const unitAmmoCost = s.isPractice || s.isBird ? 0 : Math.round(s.ammo.price / s.ammo.packSize);
     const ammoCostEstimate = s.shotsFired * unitAmmoCost;
+    const maintenanceCost = !s.isPractice && !s.isBird && s.shotsFired >= 1
+      ? (s.weapon.maintenanceCost || 0)
+      : 0;
 
-    const cashDelta = captureReward + observationBonusTotal + dispatchFeePaid - injuryPenaltyTotal - protectedFineTotal;
+    const cashDelta = captureReward + observationBonusTotal + dispatchFeePaid - injuryPenaltyTotal - protectedFineTotal - maintenanceCost;
     const netProfit = cashDelta - ammoCostEstimate;
 
     const cashBefore = this.state.data.cash;
@@ -2981,6 +3074,7 @@ export class HuntingGameEngine {
       ammoName: s.isPractice ? '무료 연습탄' : s.isBird ? '공기총 납탄' : s.ammo.name,
       unitAmmoCost,
       ammoCostEstimate,
+      maintenanceCost,
       totalCashEarned: cashDelta + (dailyOutcome.rewardsEarned || 0),
       netProfit: netProfit + (dailyOutcome.rewardsEarned || 0),
       newCash: this.state.data.cash

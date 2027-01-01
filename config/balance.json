@@ -2,7 +2,7 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "currencyUnit": "원"
   },
   "energy": {
@@ -80,23 +80,24 @@
       "name": "레밍턴",
       "fullName": "레밍턴 870 필드",
       "price": 0,
+      "maintenanceCost": 0,
       "defaultOwned": true,
       "magSize": 5,
-      "pro": "기본 지급·균형 잡힌 입문용",
-      "con": "느린 재장전(2.45초)·반동 큼",
-      "description": "기본 지급되는 견고한 범용 수렵용 샷건. 균형 잡힌 기본 성능을 제공합니다.",
+      "pro": "기본 지급·유지비 0원·견고한 입문용",
+      "con": "느린 재장전(2.35초)·반동 큼",
+      "description": "기본 지급되는 견고한 범용 수렵용 샷건. 유지비 부담 없이 균형 잡힌 기본 성능을 제공합니다.",
       "stats": {
-        "recoilControl": 55,
-        "reloadSpeed": 55,
-        "aimStability": 60
+        "recoilControl": 58,
+        "reloadSpeed": 58,
+        "aimStability": 62
       },
       "gameplay": {
-        "recoilKickPx": 46,
-        "recoilRecoveryRate": 3.5,
-        "reloadDurationSec": 2.45,
-        "swayAmplitudePx": 7.5,
+        "recoilKickPx": 44,
+        "recoilRecoveryRate": 3.6,
+        "reloadDurationSec": 2.35,
+        "swayAmplitudePx": 7.0,
         "swayFrequencyHz": 0.72,
-        "fireCooldownSec": 0.65
+        "fireCooldownSec": 0.62
       }
     },
     {
@@ -104,23 +105,24 @@
       "name": "베넬리",
       "fullName": "베넬리 M2 택티컬",
       "price": 1000000,
+      "maintenanceCost": 5000,
       "defaultOwned": false,
       "magSize": 6,
-      "pro": "빠른 재장전(1.65초)·기민한 연사",
-      "con": "동급 브라우닝 대비 조준 흔들림 큼",
+      "pro": "빠른 재장전(1.75초)·기민한 연사",
+      "con": "출동 유지비 5천원·조준 흔들림 다소 큼",
       "description": "우수한 연사 템포와 빠른 재장전 속도를 갖춘 기동형 반자동 산탄총.",
       "stats": {
-        "recoilControl": 78,
-        "reloadSpeed": 82,
-        "aimStability": 76
+        "recoilControl": 74,
+        "reloadSpeed": 78,
+        "aimStability": 73
       },
       "gameplay": {
-        "recoilKickPx": 28,
-        "recoilRecoveryRate": 5.0,
-        "reloadDurationSec": 1.65,
-        "swayAmplitudePx": 5.0,
-        "swayFrequencyHz": 0.62,
-        "fireCooldownSec": 0.44
+        "recoilKickPx": 30,
+        "recoilRecoveryRate": 4.8,
+        "reloadDurationSec": 1.75,
+        "swayAmplitudePx": 5.3,
+        "swayFrequencyHz": 0.63,
+        "fireCooldownSec": 0.45
       }
     },
     {
@@ -128,23 +130,24 @@
       "name": "브라우닝",
       "fullName": "브라우닝 맥서스 정밀형",
       "price": 1100000,
+      "maintenanceCost": 6000,
       "defaultOwned": false,
       "magSize": 5,
-      "pro": "뛰어난 조준안정(86)·저반동(84)",
-      "con": "탄창 5발·장전 속도 느림(2.05초)",
-      "description": "베넬리 동급 가격대의 정밀 사격 특화 엽총. 묵직한 안정감으로 원거리 명중에 유리합니다.",
+      "pro": "뛰어난 조준안정(82)·저반동(80)",
+      "con": "무거운 총열·느린 장전(2.1초)·유지비 6천원",
+      "description": "베넬리 동급 가격대의 정밀 사격 특화 엽총. 묵직한 안정감 대신 장전과 기동이 느립니다.",
       "stats": {
-        "recoilControl": 84,
-        "reloadSpeed": 68,
-        "aimStability": 86
+        "recoilControl": 80,
+        "reloadSpeed": 66,
+        "aimStability": 82
       },
       "gameplay": {
-        "recoilKickPx": 22,
-        "recoilRecoveryRate": 5.6,
-        "reloadDurationSec": 2.05,
-        "swayAmplitudePx": 3.4,
-        "swayFrequencyHz": 0.56,
-        "fireCooldownSec": 0.55
+        "recoilKickPx": 25,
+        "recoilRecoveryRate": 5.3,
+        "reloadDurationSec": 2.1,
+        "swayAmplitudePx": 3.8,
+        "swayFrequencyHz": 0.57,
+        "fireCooldownSec": 0.56
       }
     },
     {
@@ -152,23 +155,24 @@
       "name": "윈체스터",
       "fullName": "윈체스터 SX4 속사형",
       "price": 1900000,
+      "maintenanceCost": 10000,
       "defaultOwned": false,
       "magSize": 8,
-      "pro": "8발 대용량·초고속 장전(1.05초)·속사",
-      "con": "베레타 대비 반동·흔들림 다소 큼",
-      "description": "베레타 동급의 초고속 연사·장전 특화 엽총. 멧돼지 돌진 대응에 강력합니다.",
+      "pro": "8발 대용량·고속 장전(1.25초)·속사",
+      "con": "강한 연사 반동·유지비 1만원/출동",
+      "description": "베레타 동급의 속사·대용량 특화 엽총. 돌진 대응에 강하지만 반동과 유지비 부담이 큽니다.",
       "stats": {
-        "recoilControl": 82,
-        "reloadSpeed": 96,
-        "aimStability": 82
+        "recoilControl": 76,
+        "reloadSpeed": 88,
+        "aimStability": 76
       },
       "gameplay": {
-        "recoilKickPx": 24,
-        "recoilRecoveryRate": 5.8,
-        "reloadDurationSec": 1.05,
-        "swayAmplitudePx": 4.2,
-        "swayFrequencyHz": 0.6,
-        "fireCooldownSec": 0.3
+        "recoilKickPx": 28,
+        "recoilRecoveryRate": 5.4,
+        "reloadDurationSec": 1.25,
+        "swayAmplitudePx": 4.7,
+        "swayFrequencyHz": 0.62,
+        "fireCooldownSec": 0.32
       }
     },
     {
@@ -176,23 +180,24 @@
       "name": "베레타",
       "fullName": "베레타 A400 익스트림",
       "price": 2000000,
+      "maintenanceCost": 12000,
       "defaultOwned": false,
       "magSize": 7,
-      "pro": "최상급 반동제어(92)·정밀 안정감(94)",
-      "con": "최고가·윈체스터 대비 장전 소폭 느림",
-      "description": "최상급 반동 억제와 정밀 조준 안정감을 자랑하는 프로 구제용 엽총.",
+      "pro": "상위 반동제어(86)·정밀 안정감(88)",
+      "con": "최고가·출동 유지비 1.2만원·무게감",
+      "description": "높은 반동 억제와 정밀 조준 안정감을 제공하지만 출동당 유지비 부담이 따르는 고급 엽총.",
       "stats": {
-        "recoilControl": 92,
-        "reloadSpeed": 90,
-        "aimStability": 94
+        "recoilControl": 86,
+        "reloadSpeed": 84,
+        "aimStability": 88
       },
       "gameplay": {
-        "recoilKickPx": 15,
-        "recoilRecoveryRate": 6.8,
-        "reloadDurationSec": 1.25,
-        "swayAmplitudePx": 2.4,
-        "swayFrequencyHz": 0.52,
-        "fireCooldownSec": 0.36
+        "recoilKickPx": 19,
+        "recoilRecoveryRate": 6.2,
+        "reloadDurationSec": 1.4,
+        "swayAmplitudePx": 3.0,
+        "swayFrequencyHz": 0.54,
+        "fireCooldownSec": 0.38
       }
     }
   ],
@@ -855,6 +860,7 @@
       "difficulty": "보통",
       "density": 4,
       "durationSec": 120,
+      "scaling": { "hpMult": 1.0, "speedMult": 1.0, "fleeMult": 1.0, "coverMult": 1.0 },
       "theme": "alpine_rock",
       "skyTop": "#050a14",
       "skyBottom": "#162638",
@@ -872,6 +878,7 @@
       "difficulty": "보통+",
       "density": 4,
       "durationSec": 125,
+      "scaling": { "hpMult": 1.08, "speedMult": 1.06, "fleeMult": 1.12, "coverMult": 1.15 },
       "theme": "valley_crag",
       "skyTop": "#040c10",
       "skyBottom": "#12292d",
@@ -889,6 +896,7 @@
       "difficulty": "어려움",
       "density": 5,
       "durationSec": 130,
+      "scaling": { "hpMult": 1.18, "speedMult": 1.14, "fleeMult": 1.24, "coverMult": 1.25 },
       "theme": "highland_ridge",
       "skyTop": "#070d1c",
       "skyBottom": "#1d2c44",
@@ -906,6 +914,7 @@
       "difficulty": "어려움+",
       "density": 5,
       "durationSec": 135,
+      "scaling": { "hpMult": 1.28, "speedMult": 1.2, "fleeMult": 1.35, "coverMult": 1.4 },
       "theme": "deep_forest",
       "skyTop": "#030b0d",
       "skyBottom": "#0d2526",
@@ -923,6 +932,7 @@
       "difficulty": "최상",
       "density": 5,
       "durationSec": 140,
+      "scaling": { "hpMult": 1.4, "speedMult": 1.28, "fleeMult": 1.45, "coverMult": 1.5 },
       "theme": "volcanic_oreum",
       "skyTop": "#070914",
       "skyBottom": "#1a1f32",

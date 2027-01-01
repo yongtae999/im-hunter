@@ -35,7 +35,16 @@ export class GameState {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return defaults;
-      return { ...defaults, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return defaults;
+      const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : fb);
+      return {
+        sfxVolume: numOr(parsed.sfxVolume, defaults.sfxVolume),
+        bgmVolume: numOr(parsed.bgmVolume, defaults.bgmVolume),
+        sfxMuted: typeof parsed.sfxMuted === 'boolean' ? parsed.sfxMuted : defaults.sfxMuted,
+        bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : defaults.bgmMuted,
+        doubleTapFire: typeof parsed.doubleTapFire === 'boolean' ? parsed.doubleTapFire : defaults.doubleTapFire
+      };
     } catch {
       return defaults;
     }
@@ -111,17 +120,55 @@ export class GameState {
       const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('im_hunter_save_v1');
       if (!raw) return;
       const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
       const defaults = this._createDefaultState();
+      const nonNegInt = (v, fb) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fb);
+      const finiteNum = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+
+      const safeEnergy = {
+        ...defaults.energy,
+        ...(parsed.energy && typeof parsed.energy === 'object' ? parsed.energy : {})
+      };
+      const maxEnergy = this.balance.energy?.maxEnergy ?? 5;
+      safeEnergy.current = Math.min(maxEnergy, nonNegInt(safeEnergy.current, defaults.energy.current));
+      safeEnergy.dailyCount = nonNegInt(safeEnergy.dailyCount, 0);
+      safeEnergy.lastUpdateMs = finiteNum(safeEnergy.lastUpdateMs, Date.now());
+
+      const rawCareer = parsed.career && typeof parsed.career === 'object' ? parsed.career : {};
+      const safeCareer = {
+        ...defaults.career,
+        sorties: nonNegInt(rawCareer.sorties, 0),
+        shotsFired: nonNegInt(rawCareer.shotsFired, 0),
+        hits: nonNegInt(rawCareer.hits, 0),
+        protectedKills: nonNegInt(rawCareer.protectedKills, 0),
+        totalProfit: finiteNum(rawCareer.totalProfit, 0),
+        bestSingleProfit: finiteNum(rawCareer.bestSingleProfit, 0),
+        captures: {
+          boar: nonNegInt(rawCareer.captures?.boar, 0),
+          water_deer: nonNegInt(rawCareer.captures?.water_deer, 0),
+          magpie: nonNegInt(rawCareer.captures?.magpie, 0),
+          male_pheasant: nonNegInt(rawCareer.captures?.male_pheasant, 0)
+        },
+        recentProtectedHistory: Array.isArray(rawCareer.recentProtectedHistory)
+          ? rawCareer.recentProtectedHistory.filter((n) => typeof n === 'number' && Number.isFinite(n)).slice(-5)
+          : []
+      };
+
       this.data = {
         ...defaults,
         ...parsed,
+        playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim() ? parsed.playerName.trim() : defaults.playerName,
+        cash: Math.max(this.balance.economy.minCashFloor ?? 0, finiteNum(parsed.cash, defaults.cash)),
+        ownedWeapons: Array.isArray(parsed.ownedWeapons) && parsed.ownedWeapons.length > 0 ? parsed.ownedWeapons : defaults.ownedWeapons,
+        ownedThermal: Array.isArray(parsed.ownedThermal) ? parsed.ownedThermal : [],
+        ownedDogs: Array.isArray(parsed.ownedDogs) ? parsed.ownedDogs : [],
         ammoStock: {
           ...defaults.ammoStock,
-          ...(parsed.ammoStock || {})
+          ...(parsed.ammoStock && typeof parsed.ammoStock === 'object' ? parsed.ammoStock : {})
         },
         consumableStock: {
           ...defaults.consumableStock,
-          ...(parsed.consumableStock || {})
+          ...(parsed.consumableStock && typeof parsed.consumableStock === 'object' ? parsed.consumableStock : {})
         },
         activeConsumables: Array.isArray(parsed.activeConsumables) ? parsed.activeConsumables : [],
         ownedAirRifles: Array.isArray(parsed.ownedAirRifles) && parsed.ownedAirRifles.length > 0
@@ -130,27 +177,14 @@ export class GameState {
         equippedAirRifleId: parsed.equippedAirRifleId || defaults.equippedAirRifleId,
         speciesRatio: {
           ...defaults.speciesRatio,
-          ...(parsed.speciesRatio || {})
+          ...(parsed.speciesRatio && typeof parsed.speciesRatio === 'object' ? parsed.speciesRatio : {})
         },
         totalCaptures: {
           ...defaults.totalCaptures,
-          ...(parsed.totalCaptures || {})
+          ...(parsed.totalCaptures && typeof parsed.totalCaptures === 'object' ? parsed.totalCaptures : {})
         },
-        career: {
-          ...defaults.career,
-          ...(parsed.career || {}),
-          captures: {
-            ...defaults.career.captures,
-            ...(parsed.career?.captures || {})
-          },
-          recentProtectedHistory: Array.isArray(parsed.career?.recentProtectedHistory)
-            ? parsed.career.recentProtectedHistory.slice(-5)
-            : []
-        },
-        energy: {
-          ...defaults.energy,
-          ...(parsed.energy || {})
-        }
+        career: safeCareer,
+        energy: safeEnergy
       };
       this.syncEnergy();
 
@@ -167,6 +201,7 @@ export class GameState {
       }
     } catch {
       // Ignore corrupt localStorage and keep defaults
+      this.data = this._createDefaultState();
     }
   }
 

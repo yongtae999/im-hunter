@@ -290,11 +290,15 @@ html, body {
   inset: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 14px 14px calc(32px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 14px calc(52px + env(safe-area-inset-bottom, 0px));
   display: none;
   flex-direction: column;
   gap: 12px;
   -webkit-overflow-scrolling: touch;
+}
+
+#screen-profile {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
 }
 
 .screen.active {
@@ -327,8 +331,9 @@ html, body {
 }
 
 .sticky-bottom-actions {
-  margin-top: 4px;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  margin-top: 6px;
+  margin-bottom: 12px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 }
 
 .screen.game-screen {

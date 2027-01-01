@@ -63,6 +63,8 @@ export class HuntingGameEngine {
     this.paused = false;
     this.rafId = null;
     this.lastTs = 0;
+    this._toastClearTimer = null;
+    this._damageFlashTimer = null;
 
     this.session = null;
     this.dragging = false;
@@ -457,8 +459,22 @@ export class HuntingGameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    if (this._toastClearTimer) {
+      clearTimeout(this._toastClearTimer);
+      this._toastClearTimer = null;
+    }
+    if (this._damageFlashTimer) {
+      clearTimeout(this._damageFlashTimer);
+      this._damageFlashTimer = null;
+    }
+    this.dragging = false;
+    this.dragPointerId = null;
+    this.jogState = { up: false, down: false, left: false, right: false };
     this.els.threatVignette.classList.add('hidden');
+    this.els.damageFlash.classList.add('hidden');
     this.els.chargeBanner.classList.add('hidden');
+    this.els.targetInfo.classList.add('hidden');
+    if (this.els.moveDelta) this.els.moveDelta.classList.add('hidden');
   }
 
   _syncStaticHud() {
@@ -711,7 +727,8 @@ export class HuntingGameEngine {
     // Trigger red damage flash animation
     this.els.damageFlash.classList.remove('hidden');
     void this.els.damageFlash.offsetWidth;
-    setTimeout(() => this.els.damageFlash.classList.add('hidden'), 560);
+    if (this._damageFlashTimer) clearTimeout(this._damageFlashTimer);
+    this._damageFlashTimer = setTimeout(() => this.els.damageFlash.classList.add('hidden'), 560);
 
     const pen = this.balance.economy.injuryPenalty || 50000;
     const maxCap = this.balance.economy.maxInjuryPenaltyPerSortie ?? 100000;
@@ -930,16 +947,21 @@ export class HuntingGameEngine {
 
   _projectAnimal(animal) {
     const isGroundAnchored = !animal.spec.airborne || animal.birdState === 'landed' || animal.birdState === 'alert' || animal.birdState === 'airborne';
+    const footOff = animal.spec.footOffset || 18;
+    const alt = animal.altitude || 0;
+    const groundY = this._projectGroundY(animal.distance);
     const pt = this._projectPoint(
       animal.yaw,
       animal.pitch,
       animal.distance,
       isGroundAnchored,
-      animal.altitude || 0,
-      animal.spec.footOffset || 18
+      alt,
+      footOff
     );
     return {
       ...pt,
+      groundY,
+      isGroundAnchored,
       hitRadius: animal.spec.baseHitRadius * pt.scaleFactor
     };
   }
@@ -1074,7 +1096,8 @@ export class HuntingGameEngine {
 
             this.els.damageFlash.classList.remove('hidden');
             void this.els.damageFlash.offsetWidth;
-            setTimeout(() => this.els.damageFlash.classList.add('hidden'), 560);
+            if (this._damageFlashTimer) clearTimeout(this._damageFlashTimer);
+            this._damageFlashTimer = setTimeout(() => this.els.damageFlash.classList.add('hidden'), 560);
 
             const fine = animal.spec.fine || this.balance.economy.protectedFine || 1000000;
             s.effects.push({
@@ -1452,9 +1475,9 @@ export class HuntingGameEngine {
       a.phase += dt * (a.spec.airborne ? 5.2 : 2.8);
       if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt * 4);
 
-      // Record thermal trail history for Tier 2/3 thermal scopes
+      // Record thermal trail history using unified groundAnchor coordinates
       if (Math.floor(s.elapsed * 10) !== Math.floor((s.elapsed - dt) * 10)) {
-        a.trail.push({ yaw: a.yaw, pitch: a.pitch, distance: a.distance });
+        a.trail.push({ yaw: a.yaw, pitch: a.pitch, distance: a.distance, altitude: a.altitude || 0 });
         if (a.trail.length > 9) a.trail.shift();
       }
 
@@ -1892,12 +1915,14 @@ export class HuntingGameEngine {
         if (proj.screenX < -90 || proj.screenX > W + 90) continue;
         if (isThermalPass && thermalTier >= 2 && a.trail.length > 1) {
           ctx.save();
+          const footOff = a.spec.footOffset || 18;
           for (let t = 0; t < a.trail.length; t++) {
-            const tp = this._projectPoint(a.trail[t].yaw, a.trail[t].pitch, a.trail[t].distance);
+            const tr = a.trail[t];
+            const tp = this._projectPoint(tr.yaw, tr.pitch, tr.distance, proj.isGroundAnchored, tr.altitude || 0, footOff);
             ctx.fillStyle = a.spec.thermalColor;
             ctx.globalAlpha = ((t + 1) / a.trail.length) * 0.34;
             ctx.beginPath();
-            ctx.arc(tp.screenX, tp.screenY, Math.max(2.5, 6 * tp.scaleFactor), 0, Math.PI * 2);
+            ctx.arc(tp.screenX, tp.screenY, Math.max(2.5, 5.5 * tp.scaleFactor), 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
@@ -1981,7 +2006,7 @@ export class HuntingGameEngine {
     drawAnimalList(visibleAnimals.filter((a) => a.distance <= 165 && a.distance > 85 && !a.charging));
 
     s.dustParticles.forEach((dp) => {
-      const p = this._projectPoint(dp.yaw, dp.pitch, dp.distance);
+      const p = this._projectPoint(dp.yaw, dp.pitch, dp.distance, true, 0, 2);
       ctx.fillStyle = isThermalPass ? `rgba(255, 190, 120, ${dp.life * 0.45})` : `rgba(180, 168, 150, ${dp.life * 0.55})`;
       ctx.beginPath();
       ctx.arc(p.screenX, p.screenY, dp.size * p.scaleFactor, 0, Math.PI * 2);
@@ -2257,17 +2282,16 @@ export class HuntingGameEngine {
     // Diagonal depth foreshortening (side vs 3/4 view)
     const depthRatio = a.charging ? 0.55 : clamp(1 - Math.abs(a.velDist || 0) * 0.03, 0.78, 1.0);
 
-    // Perspective-scaled soft ground contact shadow anchored directly at groundY
-    const footOff = a.spec.footOffset || 18;
+    // Perspective-scaled soft ground contact shadow unified with proj.groundY coordinate system
     const alt = a.altitude || 0;
-    const shadowY = y + (footOff + alt) * sc;
+    const shadowY = proj.isGroundAnchored ? proj.groundY : y + (a.spec.footOffset || 18) * sc;
     const altFactor = clamp(1 - alt / 160, 0.2, 1.0);
-    const shadowRx = Math.max(8, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 24 : 16) * sc * altFactor);
-    const shadowRy = Math.max(2.5, 5.2 * sc * altFactor);
+    const shadowRx = Math.max(8, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 23 : 15) * sc * altFactor * depthRatio);
+    const shadowRy = Math.max(2.2, 4.6 * sc * altFactor);
     ctx.save();
     ctx.fillStyle = thermal
-      ? `rgba(8, 6, 28, ${0.42 * altFactor})`
-      : `rgba(0, 0, 0, ${0.44 * altFactor})`;
+      ? `rgba(10, 8, 34, ${0.24 * altFactor})`
+      : `rgba(0, 0, 0, ${0.42 * altFactor})`;
     ctx.beginPath();
     ctx.ellipse(x, shadowY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -2529,16 +2553,19 @@ export class HuntingGameEngine {
       }
     }
 
-    // Tier 3 Thermal: high-contrast silhouette ring
-    if (thermal && thermalTier === 3) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(18, a.spec.baseHitRadius * sc * 0.9), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     ctx.restore();
+
+    // Tier 3 Thermal: high-contrast silhouette ring & distance tag centered directly on visual body anchor (x, y + bounceY)
+    const anchorY = y + bounceY;
+    if (thermal && thermalTier === 3) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(x, anchorY, Math.max(16, a.spec.baseHitRadius * sc * 0.88), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Distance tag ONLY on thermal (zero permit/species labels across all equipment)
     if (thermal || a.hp < a.maxHp || a.charging) {
@@ -2547,14 +2574,14 @@ export class HuntingGameEngine {
       if (thermal) {
         ctx.font = '700 10px "JetBrains Mono", monospace';
         ctx.fillStyle = '#ffe082';
-        ctx.fillText(`${Math.round(a.distance)}m`, x, y - 24 * sc - 4);
+        ctx.fillText(`${Math.round(a.distance)}m`, x, anchorY - Math.max(18, a.spec.baseHitRadius * sc * 0.92) - 5);
       }
       if (a.hp < a.maxHp || a.charging) {
         const bw = 38;
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(x - bw / 2, y - 20 * sc, bw, 4);
+        ctx.fillRect(x - bw / 2, anchorY - 20 * sc, bw, 4);
         ctx.fillStyle = a.charging ? '#ff2a2a' : '#ff6b6b';
-        ctx.fillRect(x - bw / 2, y - 20 * sc, bw * (a.hp / a.maxHp), 4);
+        ctx.fillRect(x - bw / 2, anchorY - 20 * sc, bw * (a.hp / a.maxHp), 4);
       }
       ctx.restore();
     }
@@ -2731,6 +2758,12 @@ export class HuntingGameEngine {
           netProfit
         })
       : { rankBefore: this.state.getHunterRank(), rankAfter: this.state.getHunterRank(), changed: 0 };
+
+    // Release heavy session arrays on completion so repeated 120~140s sorties never accumulate memory
+    s.animals.length = 0;
+    s.dustParticles.length = 0;
+    s.effects.length = 0;
+    this.session = null;
 
     this.callbacks.onSettlement({
       reason,

@@ -27,8 +27,10 @@ class SoundEngine {
     this._introNodes = [];
     this._introGain = null;
     this._introPlaying = false;
+    this._pausedByLifecycle = false;
 
     this._bindSafariUnlock();
+    this._bindLifecycleHandlers();
   }
 
   applySettings({ sfxVolume, bgmVolume, sfxMuted, bgmMuted }) {
@@ -75,7 +77,6 @@ class SoundEngine {
   _bindSafariUnlock() {
     if (typeof window === 'undefined') return;
     const unlock = () => {
-      if (this._unlocked) return;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       if (!this.ctx) this.ctx = new AudioCtx();
@@ -83,6 +84,7 @@ class SoundEngine {
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      if (this._unlocked) return;
       try {
         const silent = this.ctx.createBuffer(1, 1, 22050);
         const src = this.ctx.createBufferSource();
@@ -90,7 +92,7 @@ class SoundEngine {
         src.connect(this.masterBus);
         src.start(0);
         this._unlocked = true;
-        if (this._ambienceMode) {
+        if (this._ambienceMode && this._ambienceNodes.length === 0) {
           const pendingMode = this._ambienceMode;
           const pendingTheme = this._ambienceTheme;
           this._ambienceMode = null;
@@ -102,6 +104,43 @@ class SoundEngine {
     };
     ['touchstart', 'touchend', 'pointerdown', 'click'].forEach((evt) => {
       window.addEventListener(evt, unlock, { passive: true });
+    });
+  }
+
+  // iOS Safari background/foreground lifecycle safety: suspend cleanly on hide, resume without duplicate ambience
+  _bindLifecycleHandlers() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const handleSuspend = () => {
+      if (!this.ctx) return;
+      this._pausedByLifecycle = true;
+      if (this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    };
+    const handleResume = () => {
+      if (!this.ctx || !this._unlocked) return;
+      this._pausedByLifecycle = false;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().then(() => {
+          this._syncBusGains();
+          // Restart ambience only if it was requested and no active nodes remain
+          if (this._ambienceMode && this._ambienceNodes.length === 0) {
+            const mode = this._ambienceMode;
+            const theme = this._ambienceTheme;
+            this._ambienceMode = null;
+            this.startAmbience(mode, theme);
+          }
+        }).catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) handleSuspend();
+      else handleResume();
+    });
+    window.addEventListener('pagehide', handleSuspend);
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted || !document.hidden) handleResume();
     });
   }
 
@@ -613,6 +652,7 @@ class SoundEngine {
     }
     this._ambienceNodes.forEach((n) => {
       try { n.stop(); } catch {}
+      try { n.disconnect(); } catch {}
     });
     this._ambienceNodes = [];
     this._ambienceDroneGain = null;

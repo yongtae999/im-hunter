@@ -1,6 +1,7 @@
-import { sound } from './audio.js?v=2.9.3';
-import { formatWon } from './state.js?v=2.9.3';
-import { triggerHaptic } from './haptics.js?v=2.9.3';
+import { sound } from './audio.js?v=2.10.0';
+import { formatWon } from './state.js?v=2.10.0';
+import { triggerHaptic } from './haptics.js?v=2.10.0';
+import { assets } from './assetsLoader.js?v=2.10.0';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -430,10 +431,10 @@ export class HuntingGameEngine {
       hits: 0,
       detectionsRecorded: 0,
       injuries: 0,
-      captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
-      protectedCaptures: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
+      captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0, cormorant: 0 },
+      protectedCaptures: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 },
       protectedKillCount: 0,
-      observedProtected: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
+      observedProtected: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 },
       observedCount: 0,
       rareBoarCaptures: 0,
       rareBoarSeen: 0,
@@ -706,14 +707,19 @@ export class HuntingGameEngine {
 
     if (s.isBird) {
       const w = this.balance.birdMode.speciesWeights;
-      const total = (w.magpie || 50) + (w.male_pheasant || 50);
-      return Math.random() * total < (w.magpie || 50) ? 'magpie' : 'male_pheasant';
+      const wMag = w.magpie || 40;
+      const wPhe = w.male_pheasant || 30;
+      const wCor = w.cormorant || 30;
+      const roll = Math.random() * (wMag + wPhe + wCor);
+      if (roll < wMag) return 'magpie';
+      if (roll < wMag + wPhe) return 'male_pheasant';
+      return 'cormorant';
     }
 
-    // Main Game (Night): ~20% protected non-permitted species, 80% water_deer & boar (no magpie)
+    // Main Game (Night): ~20% protected non-permitted species (including badger), 80% water_deer & boar
     const protectedWeight = this.balance.gameplay.protectedSpawnWeight ?? 0.2;
     if (Math.random() < protectedWeight) {
-      const protectedIds = ['deer', 'raccoon_dog', 'leopard_cat'];
+      const protectedIds = ['deer', 'raccoon_dog', 'leopard_cat', 'badger'];
       return protectedIds[Math.floor(Math.random() * protectedIds.length)];
     }
 
@@ -773,8 +779,11 @@ export class HuntingGameEngine {
       altitude: isBirdEntity ? 0 : (spec.airborne ? randRange(36, 74) : 0),
       distance: dist,
       dir,
-      velDist: randRange(-6.5, 6.5) * (s.buffs?.approachSpeedMult || 1.0), // Diagonal depth approach/retreat velocity (m/s)
-      depthFlipTimer: randRange(3.5, 7.5),
+      velDist: randRange(-7.5, 7.5) * (s.buffs?.approachSpeedMult || 1.0), // Diagonal depth approach/retreat velocity (m/s)
+      depthFlipTimer: randRange(3.2, 6.8),
+      aiState: 'roam', // 'idle' | 'roam' | 'approach' | 'retreat' | 'evade'
+      aiTimer: randRange(2.4, 5.2),
+      stepAudioTimer: randRange(1.6, 3.2),
       pose: 'walk',
       idleTimer: randRange(4.0, 8.5),
       gaitPhase: Math.random() * Math.PI * 2,
@@ -1812,31 +1821,71 @@ export class HuntingGameEngine {
             continue;
           }
         } else {
-          // Alternate between walking and brief idle grazing/scanning pauses
-          a.idleTimer -= dt;
-          if (a.idleTimer <= 0) {
-            if (a.pose === 'idle') {
-              a.pose = 'walk';
-              a.idleTimer = randRange(4.0, 8.0);
+          // 5-State Depth Movement AI: idle / roam / approach / retreat / evade
+          a.aiTimer = (a.aiTimer ?? 2.5) - dt;
+          if (a.aiTimer <= 0) {
+            const roll = Math.random();
+            if (a.distance < Math.max(58, a.spec.minSpawnDist * 0.95) && a.speciesId !== 'boar' && roll < 0.52) {
+              a.aiState = 'retreat';
+              a.velDist = randRange(10.0, 17.5);
+              a.aiTimer = randRange(2.0, 3.8);
+            } else if (roll < 0.2) {
+              a.aiState = 'idle';
+              a.velDist = 0;
+              a.aiTimer = randRange(1.4, 2.6);
+            } else if (roll < 0.48) {
+              a.aiState = 'approach';
+              a.velDist = -randRange(8.5, 14.5) * (s.buffs?.approachSpeedMult || 1.0);
+              a.aiTimer = randRange(2.4, 4.6);
+            } else if (roll < 0.7) {
+              a.aiState = 'retreat';
+              a.velDist = randRange(8.0, 14.0);
+              a.aiTimer = randRange(2.2, 4.0);
+            } else if (roll < 0.85) {
+              a.aiState = 'evade';
+              a.dir *= -1;
+              a.velDist = randRange(-5.0, 8.0);
+              a.aiTimer = randRange(1.8, 3.2);
             } else {
-              a.pose = 'idle';
-              a.idleTimer = randRange(1.4, 2.8);
+              a.aiState = 'roam';
+              a.velDist = randRange(-4.5, 4.5);
+              a.aiTimer = randRange(2.8, 5.2);
             }
           }
 
+          a.pose = a.aiState === 'idle' ? 'idle' : 'walk';
+
           if (a.pose !== 'idle') {
             // Link stride rate directly to travel speed so feet match ground movement (scaled by zone difficulty)
-            const effSpeed = a.spec.speedDegPerSec * zoneSpeedMult;
-            a.gaitPhase += dt * Math.max(4.5, effSpeed * 0.72);
+            const stateLatMult = a.aiState === 'evade' ? 1.45 : a.aiState === 'approach' ? 0.65 : 1.0;
+            const effSpeed = a.spec.speedDegPerSec * zoneSpeedMult * stateLatMult;
+            a.gaitPhase += dt * Math.max(4.5, (effSpeed + Math.abs(a.velDist || 0) * 0.45) * 0.68);
             a.yaw += a.dir * effSpeed * dt;
 
-            // Diagonal depth movement (approach/retreat on mountain slope)
-            a.depthFlipTimer -= dt;
-            if (a.depthFlipTimer <= 0) {
-              a.depthFlipTimer = randRange(3.5, 7.5);
-              a.velDist = randRange(-7.0, 7.0);
+            // Clamp depth distance cleanly so targets never clip huge or disappear off-range
+            const minClamp = Math.max(this.balance.gameplay.minDistanceMeters || 35, a.spec.minSpawnDist * 0.72);
+            const maxClamp = a.spec.maxSpawnDist || 500;
+            const nextDist = a.distance + (a.velDist || 0) * dt;
+            if (nextDist <= minClamp) {
+              a.distance = minClamp;
+              a.aiState = 'retreat';
+              a.velDist = randRange(8.5, 13.5);
+            } else if (nextDist >= maxClamp) {
+              a.distance = maxClamp;
+              a.aiState = 'approach';
+              a.velDist = -randRange(8.5, 13.5);
+            } else {
+              a.distance = nextDist;
             }
-            a.distance = clamp(a.distance + a.velDist * dt, a.spec.minSpawnDist, a.spec.maxSpawnDist);
+
+            // Distance-coupled spatial footsteps while actively approaching or retreating within 140m
+            if (!a.spec.airborne && a.distance < 140 && (a.aiState === 'approach' || a.aiState === 'retreat')) {
+              a.stepAudioTimer = (a.stepAudioTimer ?? 2.2) - dt;
+              if (a.stepAudioTimer <= 0) {
+                a.stepAudioTimer = clamp(a.distance / 55, 1.3, 3.0);
+                sound.playFootstepRhythm(a.distance, this._calcPan(a.yaw));
+              }
+            }
           }
 
           if (a.spec.airborne) {
@@ -1856,10 +1905,10 @@ export class HuntingGameEngine {
         }
       }
 
-      // Check foreground cover occlusion for Water Deer, Deer, Raccoon Dog (wider in higher zones)
+      // Check foreground cover occlusion for Water Deer, Deer, Raccoon Dog, Badger (wider in higher zones)
       a.inCover = false;
       const zoneCoverRadius = 4.5 * (!s.isPractice && !s.isBird ? (s.map.scaling?.coverMult ?? 1.0) : 1.0);
-      if ((a.speciesId === 'water_deer' || a.speciesId === 'deer' || a.speciesId === 'raccoon_dog') && !a.charging) {
+      if ((a.speciesId === 'water_deer' || a.speciesId === 'deer' || a.speciesId === 'raccoon_dog' || a.speciesId === 'badger') && !a.charging) {
         for (const bush of s.coverBushes) {
           if (Math.abs(a.yaw - bush.yaw) < zoneCoverRadius) {
             a.inCover = true;
@@ -2101,7 +2150,8 @@ export class HuntingGameEngine {
       ctx.fill();
     });
 
-    // 3. 4-Layer Parallax Biome Mountain Ridges + Interleaved Ridge Mist Bands
+    // 3. 2.5D Real-Photo Background Layer (with yaw parallax + automatic procedural 4-layer mountain fallback)
+    const bgPhoto = (!s.isBird && !s.isPractice) ? assets.getBackground(s.map.id) : null;
     const ridgeColors = isThermalPass
       ? ['#191542', '#151238', '#110e2e', '#0c0a24']
       : s.isBird
@@ -2109,60 +2159,65 @@ export class HuntingGameEngine {
         : (s.map.ridgeColors || ['#132232', '#0f1c2a', '#0b1520', '#070e16']);
 
     const mistRgb = isThermalPass ? '90, 75, 165' : (s.isBird ? '230, 244, 255' : (s.map.mistRgb || '165, 198, 222'));
-    const layerConfigs = [
-      { parallax: 0.28, baseOffset: 44, amp: 46, color: ridgeColors[0] },
-      { parallax: 0.48, baseOffset: 28, amp: 36, color: ridgeColors[1] },
-      { parallax: 0.70, baseOffset: 14, amp: 24, color: ridgeColors[2] },
-      { parallax: 0.88, baseOffset: 2, amp: 14, color: ridgeColors[3] }
-    ];
 
-    layerConfigs.forEach((layer, idx) => {
-      ctx.fillStyle = layer.color;
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY + 26);
-      for (let x = 0; x <= W + 16; x += 14) {
-        const wa = s.aimYaw * layer.parallax + ((x / W) - 0.5) * 76 + idx * 29;
-        let h = 0;
-        if (theme === 'alpine_rock') {
-          // Sharp jagged sawtooth granite peaks
-          const tri = Math.abs(((wa * 0.11) % 2 + 2) % 2 - 1);
-          h = tri * layer.amp * 1.35 + Math.abs(Math.sin(wa * 0.23)) * (layer.amp * 0.45);
-        } else if (theme === 'valley_crag') {
-          // Deep V-shaped valley drop-off with jagged crag walls
-          const vWall = Math.min(1.5, Math.abs(Math.sin(wa * 0.055)) * 1.6);
-          h = vWall * layer.amp * 1.2 + Math.sin(wa * 0.28) * 9;
-        } else if (theme === 'highland_ridge') {
-          // Broad wide sweeping plateau crests
-          h = (Math.sin(wa * 0.045) * 0.5 + 0.5) * layer.amp * 0.85 + Math.cos(wa * 0.11) * 7;
-        } else if (theme === 'deep_forest') {
-          // Massive rolling mountain waves with dense forest crown bumps
-          h = (Math.sin(wa * 0.06) * 0.55 + 0.55) * layer.amp + Math.abs(Math.sin(wa * 0.52)) * 6;
-        } else if (theme === 'volcanic_oreum') {
-          // Iconic smooth rounded volcanic oreum domes
-          const dome = Math.pow(Math.max(0, Math.sin(wa * 0.065)), 1.6);
-          h = dome * layer.amp * 1.25 + Math.cos(wa * 0.09) * 6;
-        } else {
-          // Daytime rolling hills
-          h = (Math.sin(wa * 0.05) * 0.5 + 0.5) * layer.amp + Math.cos(wa * 0.12) * 8;
+    if (bgPhoto) {
+      ctx.save();
+      if (isThermalPass) {
+        ctx.filter = 'contrast(1.55) saturate(2.0) hue-rotate(-38deg) brightness(0.75)';
+      }
+      const drawW = Math.max(W * 1.45, bgPhoto.naturalWidth * (H / Math.max(1, bgPhoto.naturalHeight)));
+      const panX = clamp(-s.aimYaw * 2.2, -(drawW - W) * 0.48, (drawW - W) * 0.48);
+      ctx.drawImage(bgPhoto, (W - drawW) / 2 + panX, 0, drawW, H);
+      ctx.restore();
+    } else {
+      const layerConfigs = [
+        { parallax: 0.28, baseOffset: 44, amp: 46, color: ridgeColors[0] },
+        { parallax: 0.48, baseOffset: 28, amp: 36, color: ridgeColors[1] },
+        { parallax: 0.70, baseOffset: 14, amp: 24, color: ridgeColors[2] },
+        { parallax: 0.88, baseOffset: 2, amp: 14, color: ridgeColors[3] }
+      ];
+
+      layerConfigs.forEach((layer, idx) => {
+        ctx.fillStyle = layer.color;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY + 26);
+        for (let x = 0; x <= W + 16; x += 14) {
+          const wa = s.aimYaw * layer.parallax + ((x / W) - 0.5) * 76 + idx * 29;
+          let h = 0;
+          if (theme === 'alpine_rock') {
+            const tri = Math.abs(((wa * 0.11) % 2 + 2) % 2 - 1);
+            h = tri * layer.amp * 1.35 + Math.abs(Math.sin(wa * 0.23)) * (layer.amp * 0.45);
+          } else if (theme === 'valley_crag') {
+            const vWall = Math.min(1.5, Math.abs(Math.sin(wa * 0.055)) * 1.6);
+            h = vWall * layer.amp * 1.2 + Math.sin(wa * 0.28) * 9;
+          } else if (theme === 'highland_ridge') {
+            h = (Math.sin(wa * 0.045) * 0.5 + 0.5) * layer.amp * 0.85 + Math.cos(wa * 0.11) * 7;
+          } else if (theme === 'deep_forest') {
+            h = (Math.sin(wa * 0.06) * 0.55 + 0.55) * layer.amp + Math.abs(Math.sin(wa * 0.52)) * 6;
+          } else if (theme === 'volcanic_oreum') {
+            const dome = Math.pow(Math.max(0, Math.sin(wa * 0.065)), 1.6);
+            h = dome * layer.amp * 1.25 + Math.cos(wa * 0.09) * 6;
+          } else {
+            h = (Math.sin(wa * 0.05) * 0.5 + 0.5) * layer.amp + Math.cos(wa * 0.12) * 8;
+          }
+          ctx.lineTo(x, horizonY - layer.baseOffset - h);
         }
-        ctx.lineTo(x, horizonY - layer.baseOffset - h);
-      }
-      ctx.lineTo(W, horizonY + 26);
-      ctx.closePath();
-      ctx.fill();
+        ctx.lineTo(W, horizonY + 26);
+        ctx.closePath();
+        ctx.fill();
 
-      // Interleaved mist band between mountain layers
-      const m = s.mistBands[idx];
-      if (m) {
-        const my = horizonY - layer.baseOffset * 0.4 + idx * 8;
-        const grad = ctx.createLinearGradient(0, my - 18, 0, my + 24);
-        grad.addColorStop(0, `rgba(${mistRgb}, 0)`);
-        grad.addColorStop(0.5, `rgba(${mistRgb}, ${m.alpha})`);
-        grad.addColorStop(1, `rgba(${mistRgb}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, my - 18, W, 42);
-      }
-    });
+        const m = s.mistBands[idx];
+        if (m) {
+          const my = horizonY - layer.baseOffset * 0.4 + idx * 8;
+          const grad = ctx.createLinearGradient(0, my - 18, 0, my + 24);
+          grad.addColorStop(0, `rgba(${mistRgb}, 0)`);
+          grad.addColorStop(0.5, `rgba(${mistRgb}, ${m.alpha})`);
+          grad.addColorStop(1, `rgba(${mistRgb}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, my - 18, W, 42);
+        }
+      });
+    }
 
     // 4. Depth-Layered Animals (Far > 165m behind Midground Trees)
     const visionLimit = isThermalPass
@@ -2384,6 +2439,13 @@ export class HuntingGameEngine {
       for (let y = 0; y < H; y += 4) {
         ctx.fillRect(0, y, W, 1);
       }
+      // Subtle animated FLIR thermal sensor micro-noise grain
+      ctx.fillStyle = 'rgba(255, 220, 170, 0.06)';
+      for (let n = 0; n < 28; n++) {
+        const nx = Math.random() * W;
+        const ny = Math.random() * H;
+        ctx.fillRect(nx, ny, 2, 2);
+      }
     }
   }
 
@@ -2539,9 +2601,14 @@ export class HuntingGameEngine {
         ctx.stroke();
       });
 
-      // Subtle screen flash
+      // Subtle screen flash + foreground terrain muzzle bounce reflection
       ctx.fillStyle = `rgba(255, 220, 130, ${s.muzzleFlash * 0.16})`;
       ctx.fillRect(0, 0, W, H);
+      const bounceGrad = ctx.createRadialGradient(fx, H * 0.88, 12, fx, H * 0.88, W * 0.72);
+      bounceGrad.addColorStop(0, `rgba(255, 196, 110, ${s.muzzleFlash * 0.24})`);
+      bounceGrad.addColorStop(1, 'rgba(255, 160, 60, 0)');
+      ctx.fillStyle = bounceGrad;
+      ctx.fillRect(0, H * 0.55, W, H * 0.45);
       ctx.restore();
     }
 
@@ -2617,7 +2684,53 @@ export class HuntingGameEngine {
     ctx.translate(x, y + bounceY);
     if (a.dir < 0 && !a.charging) ctx.scale(-1, 1);
     if (!a.charging && !a.spec.airborne) ctx.scale(depthRatio, 1);
-    if (a.inCover && !thermal) ctx.globalAlpha = 0.52;
+    // Distance-based atmospheric fog attenuation in non-thermal night view
+    const distFogAlpha = thermal ? 0 : clamp((a.distance - 75) / 380, 0, 0.46);
+    const coverAlpha = a.inCover && !thermal ? 0.52 : 1.0;
+    ctx.globalAlpha = Math.max(0.24, coverAlpha * (1 - distFogAlpha));
+
+    // 2.5D Sprite Layer (if placed in assets/sprites/ & manifest.json, else procedural Canvas fallback below)
+    const spriteImg = assets.getSpriteFrame(a.speciesId, a.gaitPhase);
+    if (spriteImg) {
+      const spW = Math.max(24, a.spec.baseHitRadius * 2.2 * sc);
+      const spH = spW * (spriteImg.naturalHeight / Math.max(1, spriteImg.naturalWidth));
+      if (thermal) {
+        ctx.filter = 'contrast(1.8) saturate(2.5) sepia(1) hue-rotate(-25deg) brightness(1.35)';
+        ctx.shadowColor = a.spec.thermalColor;
+        ctx.shadowBlur = thermalTier === 3 ? 20 : 12;
+      }
+      ctx.drawImage(spriteImg, -spW / 2, -spH * 0.58, spW, spH);
+      ctx.filter = 'none';
+      ctx.restore();
+      const anchorY = y + bounceY;
+      if (thermal && thermalTier === 3) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x, anchorY, Math.max(16, a.spec.baseHitRadius * sc * 0.88), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (thermal || a.hp < a.maxHp || a.charging) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        if (thermal) {
+          ctx.font = '700 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#ffe082';
+          ctx.fillText(`${Math.round(a.distance)}m`, x, anchorY - Math.max(18, a.spec.baseHitRadius * sc * 0.92) - 5);
+        }
+        if (a.hp < a.maxHp || a.charging) {
+          const bw = 38;
+          ctx.fillStyle = 'rgba(0,0,0,0.7)';
+          ctx.fillRect(x - bw / 2, anchorY - 20 * sc, bw, 4);
+          ctx.fillStyle = a.charging ? '#ff2a2a' : '#ff6b6b';
+          ctx.fillRect(x - bw / 2, anchorY - 20 * sc, bw * (a.hp / a.maxHp), 4);
+        }
+        ctx.restore();
+      }
+      return;
+    }
 
     const fill = a.hitFlash > 0
       ? '#ff4d4d'
@@ -2806,6 +2919,73 @@ export class HuntingGameEngine {
       ctx.stroke();
       this._drawLeg(ctx, -8 * sc, 7 * sc, 11 * sc, legA, 2.8 * sc, fill);
       this._drawLeg(ctx, 10 * sc, 7 * sc, 11 * sc, legB, 2.8 * sc, fill);
+    } else if (a.speciesId === 'badger') {
+      // Badger (오소리): low, stocky plump silhouette + iconic black-and-white striped face & back
+      this._drawLeg(ctx, -11 * sc, 8 * sc, 7.5 * sc, legB, 3.2 * sc, farLegColor);
+      this._drawLeg(ctx, 8 * sc, 8 * sc, 7.5 * sc, legA, 3.2 * sc, farLegColor);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * sc, 18.5 * sc, 9.5 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Pointed snout/head
+      ctx.beginPath();
+      ctx.ellipse(18 * sc, 4 * sc + headNod, 8 * sc, 5.2 * sc, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      // Distinctive black & white facial/dorsal stripes
+      if (!thermal) {
+        ctx.strokeStyle = '#eceff2';
+        ctx.lineWidth = Math.max(1.5, 2.6 * sc);
+        ctx.beginPath();
+        ctx.moveTo(10 * sc, 1 * sc + headNod);
+        ctx.lineTo(24 * sc, 2.5 * sc + headNod);
+        ctx.stroke();
+        ctx.strokeStyle = '#141518';
+        ctx.lineWidth = Math.max(1.4, 2.2 * sc);
+        ctx.beginPath();
+        ctx.moveTo(12 * sc, 4.2 * sc + headNod);
+        ctx.lineTo(23 * sc, 5 * sc + headNod);
+        ctx.stroke();
+      }
+      this._drawLeg(ctx, -8 * sc, 8 * sc, 7.5 * sc, legA, 3.5 * sc, fill);
+      this._drawLeg(ctx, 10 * sc, 8 * sc, 7.5 * sc, legB, 3.5 * sc, fill);
+    } else if (a.speciesId === 'cormorant') {
+      // Cormorant (민물가마우지): sleek black plumage, long S-curved neck, hooked beak, low gliding/flapping wings
+      const wingFlap = a.birdState === 'airborne' ? Math.sin(a.gaitPhase * 1.2) * 15 * sc : 0;
+      ctx.fillStyle = thermal ? a.spec.thermalColor : '#161b20';
+      ctx.beginPath();
+      ctx.ellipse(0, 1 * sc, 15 * sc, 6.2 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Long S-curved neck & head
+      ctx.strokeStyle = thermal ? a.spec.thermalColor : '#161b20';
+      ctx.lineWidth = Math.max(2, 4.2 * sc);
+      ctx.beginPath();
+      ctx.moveTo(11 * sc, 0);
+      ctx.quadraticCurveTo(18 * sc, -6 * sc + headNod, 22 * sc, -13 * sc + headNod);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(22 * sc, -13 * sc + headNod, 4 * sc, 0, Math.PI * 2);
+      ctx.fill();
+      // Hooked yellow-tinted beak
+      ctx.strokeStyle = thermal ? '#ffe082' : '#d8b454';
+      ctx.lineWidth = Math.max(1.4, 2.2 * sc);
+      ctx.beginPath();
+      ctx.moveTo(25 * sc, -13 * sc + headNod);
+      ctx.lineTo(31 * sc, -12 * sc + headNod);
+      ctx.lineTo(30 * sc, -9.5 * sc + headNod);
+      ctx.stroke();
+      // Broad dark wings when gliding/flying
+      if (a.birdState === 'airborne') {
+        ctx.fillStyle = thermal ? a.spec.thermalColor : '#101419';
+        ctx.beginPath();
+        ctx.moveTo(-4 * sc, -1 * sc);
+        ctx.lineTo(6 * sc, -17 * sc + wingFlap);
+        ctx.lineTo(13 * sc, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        this._drawLeg(ctx, -3 * sc, 6 * sc, 8 * sc, legA, 2.2 * sc, thermal ? a.spec.thermalColor : '#2c333a');
+        this._drawLeg(ctx, 3 * sc, 6 * sc, 8 * sc, legB, 2.2 * sc, thermal ? a.spec.thermalColor : '#2c333a');
+      }
     } else if (a.speciesId === 'male_pheasant') {
       const wingFlap = a.birdState === 'airborne' ? Math.sin(a.gaitPhase * 1.4) * 14 * sc : 0;
       ctx.fillStyle = thermal ? a.spec.thermalColor : '#9c5a2b';
@@ -3027,7 +3207,8 @@ export class HuntingGameEngine {
       ? 0
       : s.isBird
         ? (captures.magpie || 0) * (this.balance.birdMode.rewards.magpie || 10000) +
-          (captures.male_pheasant || 0) * (this.balance.birdMode.rewards.male_pheasant || 30000)
+          (captures.male_pheasant || 0) * (this.balance.birdMode.rewards.male_pheasant || 30000) +
+          (captures.cormorant || 0) * (this.balance.birdMode.rewards.cormorant || 20000)
         : normalBoarCount * animalsCfg.boar.reward +
           (s.rareBoarCaptures || 0) * rareBoarRewardUnit +
           (captures.water_deer || 0) * animalsCfg.water_deer.reward;
@@ -3065,7 +3246,7 @@ export class HuntingGameEngine {
       this.state.addCash(cashDelta);
     }
 
-    const totalCapturesCount = (captures.boar || 0) + (captures.water_deer || 0) + (captures.magpie || 0) + (captures.male_pheasant || 0);
+    const totalCapturesCount = (captures.boar || 0) + (captures.water_deer || 0) + (captures.magpie || 0) + (captures.male_pheasant || 0) + (captures.cormorant || 0);
     const dailyOutcome = !s.isPractice
       ? this.state.recordSortieDaily({
           mapId: s.map?.id,
@@ -3082,6 +3263,7 @@ export class HuntingGameEngine {
       this.state.data.totalCaptures.water_deer += captures.water_deer || 0;
       this.state.data.totalCaptures.magpie += captures.magpie || 0;
       this.state.data.totalCaptures.male_pheasant = (this.state.data.totalCaptures.male_pheasant || 0) + (captures.male_pheasant || 0);
+      this.state.data.totalCaptures.cormorant = (this.state.data.totalCaptures.cormorant || 0) + (captures.cormorant || 0);
       this.state.save();
     }
 

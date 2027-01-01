@@ -2,7 +2,7 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "2.9.3",
+    "version": "2.10.0",
     "currencyUnit": "원"
   },
   "energy": {
@@ -669,12 +669,14 @@
       }
     },
     "speciesWeights": {
-      "magpie": 55,
-      "male_pheasant": 45
+      "magpie": 40,
+      "male_pheasant": 30,
+      "cormorant": 30
     },
     "rewards": {
       "magpie": 10000,
-      "male_pheasant": 30000
+      "male_pheasant": 30000,
+      "cormorant": 20000
     }
   },
   "animals": {
@@ -850,6 +852,55 @@
       "thermalColor": "#ffe082",
       "tacticalHint": "비허가 멸종위기종 · 사격 금지",
       "description": "소형·민첩 보호종으로 식별 난이도가 높습니다. 오인 포획 시 벌금 1,000,000원."
+    },
+    "badger": {
+      "id": "badger",
+      "name": "오소리",
+      "isProtected": true,
+      "reward": 0,
+      "fine": 1000000,
+      "hp": 65,
+      "baseHitRadius": 23,
+      "footOffset": 16,
+      "speedDegPerSec": 5.8,
+      "fleeSpeedDegPerSec": 15.5,
+      "baseFleeChance": 0.26,
+      "closeFleeMultiplier": 1.8,
+      "zigzagIntervalSec": 2.5,
+      "airborne": false,
+      "isSmallFastException": false,
+      "minSpawnDist": 55,
+      "maxSpawnDist": 340,
+      "practiceSpawnDist": [55, 120],
+      "color": "#4c4d52",
+      "thermalColor": "#ffd166",
+      "tacticalHint": "비허가 보호종 · 흑백 줄무늬",
+      "description": "낮고 통통한 체형과 얼굴 흑백 줄무늬가 특징인 야간 보호종. 오인 포획 시 벌금 1,000,000원."
+    },
+    "cormorant": {
+      "id": "cormorant",
+      "name": "민물가마우지",
+      "isProtected": false,
+      "reward": 20000,
+      "fine": 0,
+      "hp": 40,
+      "baseHitRadius": 34,
+      "footOffset": 15,
+      "speedDegPerSec": 10.2,
+      "fleeSpeedDegPerSec": 21.0,
+      "baseFleeChance": 0.26,
+      "closeFleeMultiplier": 1.75,
+      "zigzagIntervalSec": 2.1,
+      "airborne": true,
+      "isSmallFastException": false,
+      "airborneHitPenalty": 0.05,
+      "minSpawnDist": 52,
+      "maxSpawnDist": 155,
+      "practiceSpawnDist": [55, 125],
+      "color": "#191e24",
+      "thermalColor": "#ffca28",
+      "tacticalHint": "주간 조류 · 저고도 활공",
+      "description": "검은 깃털과 긴 목, 갈고리 부리를 가진 유해조수. 저고도 활공·비행 패턴. 포획 시 20,000원."
     }
   },
   "maps": [

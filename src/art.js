@@ -267,6 +267,8 @@ export function getUiIconSvg(name, size = 16) {
     boar: '<ellipse cx="11" cy="13" rx="6.5" ry="4.5"/><path d="M17 12l3.5 1-1.5 2.5-2.5-.5"/><path d="M18.5 12.5l2-2"/><line x1="7.5" y1="17" x2="7.5" y2="20"/><line x1="14.5" y1="17" x2="14.5" y2="20"/>',
     water_deer: '<ellipse cx="10.5" cy="14" rx="5.5" ry="3.2"/><path d="M14.5 12l3-5 2.5 1.2-2.5 4.8"/><line x1="7.5" y1="17" x2="7.5" y2="20.5"/><line x1="13.5" y1="17" x2="13.5" y2="20.5"/>',
     magpie: '<path d="M3 15l5-2c2-3 5-5 8-5l4 1-2.5 2.5c-1.5 2.5-4.5 4-8.5 4.5L3 15z"/>',
+    badger: '<ellipse cx="11" cy="14" rx="6.5" ry="3.8"/><path d="M16.5 13l4 1-1.2 2-3-.5"/><line x1="7.5" y1="12.5" x2="17" y2="12.5"/><line x1="7.5" y1="17.5" x2="7.5" y2="20"/><line x1="14" y1="17.5" x2="14" y2="20"/>',
+    cormorant: '<path d="M3 16l6-2c2-3 4-7 7-8l3 1-1.5 2c-1 2.5-3.5 5.5-8 6.5L3 16z"/>',
     ranger_kim: '<path d="M12 3l7 3v5c0 4.5-3 7.8-7 10-4-2.2-7-5.5-7-10V6l7-3z"/><circle cx="12" cy="11" r="2.2"/>',
     hunter_han: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>',
     scout_park: '<circle cx="12" cy="12" r="8.5"/><polygon points="12,6.5 14.5,12 12,17.5 9.5,12"/>',

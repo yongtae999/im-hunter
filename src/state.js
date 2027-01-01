@@ -95,7 +95,7 @@ export class GameState {
       selectedMapId: b.maps[0].id,
       practiceSpecies: 'boar',
       speciesRatio: { ...b.difficultyDefaults.speciesRatio },
-      totalCaptures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
+      totalCaptures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0, cormorant: 0 },
       missionsCompleted: 0,
       energy: {
         current: b.energy?.maxEnergy ?? 5,
@@ -107,13 +107,13 @@ export class GameState {
         sorties: 0,
         shotsFired: 0,
         hits: 0,
-        captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0 },
+        captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0, cormorant: 0 },
         protectedKills: 0,
         recentProtectedHistory: [],
         totalProfit: 0,
         bestSingleProfit: 0,
         codex: {
-          observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 },
+          observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 },
           rareBoarCaptures: 0,
           rareBoarSeen: 0
         }
@@ -284,7 +284,8 @@ export class GameState {
           boar: nonNegInt(rawCareer.captures?.boar, 0),
           water_deer: nonNegInt(rawCareer.captures?.water_deer, 0),
           magpie: nonNegInt(rawCareer.captures?.magpie, 0),
-          male_pheasant: nonNegInt(rawCareer.captures?.male_pheasant, 0)
+          male_pheasant: nonNegInt(rawCareer.captures?.male_pheasant, 0),
+          cormorant: nonNegInt(rawCareer.captures?.cormorant, 0)
         },
         recentProtectedHistory: Array.isArray(rawCareer.recentProtectedHistory)
           ? rawCareer.recentProtectedHistory.filter((n) => typeof n === 'number' && Number.isFinite(n)).slice(-5)
@@ -293,7 +294,8 @@ export class GameState {
           observed: {
             deer: nonNegInt(rawCareer.codex?.observed?.deer, 0),
             raccoon_dog: nonNegInt(rawCareer.codex?.observed?.raccoon_dog, 0),
-            leopard_cat: nonNegInt(rawCareer.codex?.observed?.leopard_cat, 0)
+            leopard_cat: nonNegInt(rawCareer.codex?.observed?.leopard_cat, 0),
+            badger: nonNegInt(rawCareer.codex?.observed?.badger, 0)
           },
           rareBoarCaptures: nonNegInt(rawCareer.codex?.rareBoarCaptures, 0),
           rareBoarSeen: nonNegInt(rawCareer.codex?.rareBoarSeen, 0)
@@ -768,11 +770,13 @@ export class GameState {
     c.captures.water_deer += captures?.water_deer || 0;
     c.captures.magpie += captures?.magpie || 0;
     c.captures.male_pheasant += captures?.male_pheasant || 0;
+    c.captures.cormorant = (c.captures.cormorant || 0) + (captures?.cormorant || 0);
     c.protectedKills += protectedKillCount || 0;
     if (observedProtected) {
       c.codex.observed.deer += observedProtected.deer || 0;
       c.codex.observed.raccoon_dog += observedProtected.raccoon_dog || 0;
       c.codex.observed.leopard_cat += observedProtected.leopard_cat || 0;
+      c.codex.observed.badger = (c.codex.observed.badger || 0) + (observedProtected.badger || 0);
     }
     c.codex.rareBoarCaptures += rareBoarCaptures || 0;
     c.codex.rareBoarSeen += rareBoarSeen || 0;
@@ -797,17 +801,18 @@ export class GameState {
       (c.captures.boar || 0) +
       (c.captures.water_deer || 0) +
       (c.captures.magpie || 0) +
-      (c.captures.male_pheasant || 0);
+      (c.captures.male_pheasant || 0) +
+      (c.captures.cormorant || 0);
     const accuracy = c.shotsFired > 0 ? Math.round((c.hits / c.shotsFired) * 100) : 0;
     const recent5 = c.recentProtectedHistory || [];
     const recent5ProtectedSum = recent5.reduce((acc, v) => acc + v, 0);
     const recent5Clean = recent5.length > 0 && recent5ProtectedSum === 0;
-
-    const codex = c.codex || { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
+    const codex = c.codex || { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
     const totalObserved =
       (codex.observed?.deer || 0) +
       (codex.observed?.raccoon_dog || 0) +
-      (codex.observed?.leopard_cat || 0);
+      (codex.observed?.leopard_cat || 0) +
+      (codex.observed?.badger || 0);
     const rareBoars = codex.rareBoarCaptures || 0;
     const sorties = c.sorties || 0;
 

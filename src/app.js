@@ -1,9 +1,10 @@
-import { GameState, formatWon } from './state.js?v=2.9.3';
-import { QuizController } from './quiz.js?v=2.9.3';
-import { ShopController } from './shop.js?v=2.9.3';
-import { HuntingGameEngine } from './gameEngine.js?v=2.9.3';
-import { sound } from './audio.js?v=2.9.3';
-import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.9.3';
+import { GameState, formatWon } from './state.js?v=2.10.0';
+import { QuizController } from './quiz.js?v=2.10.0';
+import { ShopController } from './shop.js?v=2.10.0';
+import { HuntingGameEngine } from './gameEngine.js?v=2.10.0';
+import { sound } from './audio.js?v=2.10.0';
+import { assets } from './assetsLoader.js?v=2.10.0';
+import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.10.0';
 
 class App {
   constructor() {
@@ -34,8 +35,8 @@ class App {
   async init() {
     try {
       const [balanceRes, quizRes] = await Promise.all([
-        fetch('./config/balance.json?v=2.9.3'),
-        fetch('./data/license_quiz.json?v=2.9.3')
+        fetch('./config/balance.json?v=2.10.0'),
+        fetch('./data/license_quiz.json?v=2.10.0')
       ]);
       if (!balanceRes.ok || !quizRes.ok) {
         throw new Error('설정 또는 퀴즈 JSON 파일을 불러오지 못했습니다.');
@@ -53,6 +54,7 @@ class App {
     this.state = new GameState(this.balance);
     sound.applySettings(this.state.settings);
     sound.preloadSamples(this.balance?.meta?.version || '');
+    assets.preload(this.balance?.meta?.version || '');
 
     this.quiz = new QuizController(this.quizData, this.balance, this.state, {
       onExit: () => this.navigate('profile'),
@@ -972,7 +974,7 @@ class App {
 
     const aCfg = this.balance.animals;
     const speciesOrder = report.isBird
-      ? ['magpie', 'male_pheasant']
+      ? ['magpie', 'male_pheasant', 'cormorant']
       : report.isPractice
         ? ['boar', 'water_deer', 'magpie']
         : ['boar', 'water_deer'];
@@ -1022,7 +1024,7 @@ class App {
         `
         : '');
 
-    const protectedDetailParts = ['deer', 'raccoon_dog', 'leopard_cat']
+    const protectedDetailParts = ['deer', 'raccoon_dog', 'leopard_cat', 'badger']
       .filter((id) => (report.protectedCaptures?.[id] || 0) > 0)
       .map((id) => `${aCfg[id].name} ${report.protectedCaptures[id]}`);
 
@@ -1143,15 +1145,17 @@ class App {
         `).join('')}
       `;
 
-      const codex = c.codex || { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
+      const codex = c.codex || { observed: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 }, rareBoarCaptures: 0, rareBoarSeen: 0 };
       const entries = [
         { name: '멧돼지', role: '유해', count: c.captures.boar || 0, label: `포획 ${c.captures.boar || 0}마리`, seen: (c.captures.boar || 0) > 0, rare: false },
         { name: '대형 수퇘지 (희귀)', role: '희귀', count: codex.rareBoarCaptures || 0, label: `조우 ${codex.rareBoarSeen || 0} · 포획 ${codex.rareBoarCaptures || 0}`, seen: (codex.rareBoarSeen || 0) > 0 || (codex.rareBoarCaptures || 0) > 0, rare: true },
         { name: '고라니', role: '유해', count: c.captures.water_deer || 0, label: `포획 ${c.captures.water_deer || 0}마리`, seen: (c.captures.water_deer || 0) > 0, rare: false },
         { name: '까치 · 수꿩', role: '주간', count: (c.captures.magpie || 0) + (c.captures.male_pheasant || 0), label: `까치 ${c.captures.magpie || 0} · 수꿩 ${c.captures.male_pheasant || 0}`, seen: (c.captures.magpie || 0) + (c.captures.male_pheasant || 0) > 0, rare: false },
+        { name: '민물가마우지', role: '주간', count: c.captures.cormorant || 0, label: `포획 ${c.captures.cormorant || 0}마리 (2만원)`, seen: (c.captures.cormorant || 0) > 0, rare: false },
         { name: '사슴 (보호)', role: '관찰', count: codex.observed?.deer || 0, label: `비사격 관찰 ${codex.observed?.deer || 0}회`, seen: (codex.observed?.deer || 0) > 0, rare: false },
         { name: '너구리 (보호)', role: '관찰', count: codex.observed?.raccoon_dog || 0, label: `비사격 관찰 ${codex.observed?.raccoon_dog || 0}회`, seen: (codex.observed?.raccoon_dog || 0) > 0, rare: false },
-        { name: '삵 (보호)', role: '관찰', count: codex.observed?.leopard_cat || 0, label: `비사격 관찰 ${codex.observed?.leopard_cat || 0}회`, seen: (codex.observed?.leopard_cat || 0) > 0, rare: false }
+        { name: '삵 (보호)', role: '관찰', count: codex.observed?.leopard_cat || 0, label: `비사격 관찰 ${codex.observed?.leopard_cat || 0}회`, seen: (codex.observed?.leopard_cat || 0) > 0, rare: false },
+        { name: '오소리 (보호)', role: '관찰', count: codex.observed?.badger || 0, label: `비사격 관찰 ${codex.observed?.badger || 0}회`, seen: (codex.observed?.badger || 0) > 0, rare: false }
       ];
       codexGrid.innerHTML = entries.map((e) => `
         <div class="codex-item ${e.rare ? 'rare' : ''}">

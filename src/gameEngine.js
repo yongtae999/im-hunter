@@ -46,7 +46,10 @@ export class HuntingGameEngine {
       magCount: document.getElementById('hud-mag-count'),
       reserveCount: document.getElementById('hud-reserve-count'),
       btnThermal: document.getElementById('btn-thermal-toggle'),
+      thermalBtnMain: document.getElementById('thermal-btn-main'),
+      thermalBtnSub: document.getElementById('thermal-btn-sub'),
       btnScope: document.getElementById('btn-scope-toggle'),
+      scopeBtnSub: document.getElementById('scope-btn-sub'),
       jogUp: document.getElementById('jog-up'),
       jogDown: document.getElementById('jog-down'),
       jogLeft: document.getElementById('jog-left'),
@@ -138,11 +141,19 @@ export class HuntingGameEngine {
     this.canvas.addEventListener('pointerup', stopDrag);
     this.canvas.addEventListener('pointercancel', stopDrag);
 
-    this.els.btnFire.addEventListener('click', () => this.fire());
-    this.els.btnReload.addEventListener('click', () => this.startReload());
-    this.els.btnThermal.addEventListener('click', () => this.toggleThermal());
-    this.els.btnScope.addEventListener('click', () => this.toggleScope());
-    this.els.btnRetreat.addEventListener('click', () => this.finishSession('retreat'));
+    const bindTap = (el, fn) => {
+      if (!el) return;
+      el.addEventListener('pointerdown', (e) => e.stopPropagation());
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fn();
+      });
+    };
+    bindTap(this.els.btnFire, () => this.fire());
+    bindTap(this.els.btnReload, () => this.startReload());
+    bindTap(this.els.btnThermal, () => this.toggleThermal());
+    bindTap(this.els.btnScope, () => this.toggleScope());
+    bindTap(this.els.btnRetreat, () => this.finishSession('retreat'));
 
     // Jog-shuttle touch & mouse hold bindings (stopPropagation prevents canvas drag conflict)
     const bindJog = (el, dir) => {
@@ -488,36 +499,41 @@ export class HuntingGameEngine {
           ? `${s.thermalGear.name} ${visionMeters}m`
           : `야간 시야 ${visionMeters}m`);
 
-    const activityOk = s.shotsFired > 0 || s.detectionsRecorded > 0;
+    // Dispatch fee requires at least 1 actual shot fired (auto dog/radar pings alone do not pay)
+    const dispatchEligible = s.shotsFired >= 1;
     if (s.isPractice) {
-      this.els.activityStatus.textContent = '무료 탄약';
+      this._setText(this.els.activityStatus, '무료 탄약');
       this.els.activityStatus.className = 'activity-dot active';
     } else if (s.isBird) {
-      this.els.activityStatus.textContent = '공기총 주간';
+      this._setText(this.els.activityStatus, '공기총 주간');
       this.els.activityStatus.className = 'activity-dot active';
-    } else if (activityOk) {
-      this.els.activityStatus.textContent = '출동비 조건 충족';
+    } else if (dispatchEligible) {
+      this._setText(this.els.activityStatus, '출동비 조건 충족');
       this.els.activityStatus.className = 'activity-dot active';
     } else {
-      this.els.activityStatus.textContent = '사격/탐지 대기';
+      this._setText(this.els.activityStatus, '사격 1발 필요');
       this.els.activityStatus.className = 'activity-dot';
     }
 
-    this.els.radarPingLabel.textContent = `핑 ${Math.ceil(s.pingTimer)}s`;
-    this.els.magCount.textContent = String(s.mag);
-    this.els.reserveCount.textContent = s.isPractice ? '∞' : String(s.reserve);
+    this._setText(this.els.radarPingLabel, `핑 ${Math.ceil(s.pingTimer)}s`);
+    this._setText(this.els.magCount, String(s.mag));
+    this._setText(this.els.reserveCount, s.isPractice ? '∞' : String(s.reserve));
 
+    // NEVER replace button innerHTML on frame ticks — update only child text nodes so mobile touch never drops!
     this.els.btnThermal.classList.toggle('active', s.thermalOn);
     if (s.isBird) {
-      this.els.btnThermal.innerHTML = `☀️ 주간<small>열화상 미사용</small>`;
+      this._setText(this.els.thermalBtnMain, '☀️ 주간');
+      this._setText(this.els.thermalBtnSub, '열화상 미사용');
     } else if (s.thermalGear) {
-      this.els.btnThermal.innerHTML = `${s.thermalGear.icon} 열화상<small>${s.thermalOn ? `ON (${s.thermalGear.rangeMeters}m)` : 'OFF (200m)'}</small>`;
+      this._setText(this.els.thermalBtnMain, `${s.thermalGear.icon} 열화상`);
+      this._setText(this.els.thermalBtnSub, s.thermalOn ? `ON (${s.thermalGear.rangeMeters}m)` : 'OFF (200m)');
     } else {
-      this.els.btnThermal.innerHTML = `🌡️ 열화상<small>미보유</small>`;
+      this._setText(this.els.thermalBtnMain, '🌡️ 열화상');
+      this._setText(this.els.thermalBtnSub, '미보유');
     }
 
     this.els.btnScope.classList.toggle('scope-active', s.zoomed);
-    this.els.btnScope.innerHTML = `🔭 배율<small>${s.zoomed ? '2x 조준' : '1x 기본'}</small>`;
+    this._setText(this.els.scopeBtnSub, s.zoomed ? '2x 조준' : '1x 기본');
 
     if (s.reloading) {
       this.els.reloadWrap.classList.remove('hidden');
@@ -544,6 +560,12 @@ export class HuntingGameEngine {
     } else {
       this.els.threatVignette.classList.add('hidden');
       this.els.chargeBanner.classList.add('hidden');
+    }
+  }
+
+  _setText(el, val) {
+    if (el && el.textContent !== val) {
+      el.textContent = val;
     }
   }
 
@@ -2609,7 +2631,8 @@ export class HuntingGameEngine {
         : (captures.boar || 0) * animalsCfg.boar.reward +
           (captures.water_deer || 0) * animalsCfg.water_deer.reward;
 
-    const hasActivity = s.shotsFired > 0 || s.detectionsRecorded > 0;
+    // Dispatch fee requires at least 1 actual shot fired (prevents 0-shot dog-ping early-retreat farming)
+    const hasActivity = s.shotsFired >= 1;
     const dispatchFeePaid = !s.isPractice && !s.isBird && hasActivity ? this.balance.economy.dispatchFee : 0;
 
     const unitPenalty = this.balance.economy.injuryPenalty || 50000;

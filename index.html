@@ -185,136 +185,141 @@
       </section>
 
       <!-- SCREEN 3: LOBBY (MODE / MAP / DIFFICULTY) -->
-      <section id="screen-lobby" class="screen">
-        <!-- Energy & Daily Sortie Gauge -->
-        <div id="lobby-energy-card" class="card energy-card">
-          <div class="card-row-between">
-            <div class="energy-left">
-              <span class="energy-title">⚡ 출동 에너지</span>
-              <div id="energy-pips" class="energy-pips"></div>
-              <span id="energy-count-text" class="mono energy-count">5/5</span>
-            </div>
-            <div class="energy-right">
-              <span id="energy-timer-text" class="mono energy-timer">가득 참</span>
-              <span id="daily-sortie-text" class="mono daily-pill">오늘 0/15회</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Current Loadout Summary -->
-        <div class="card loadout-card">
-          <div class="card-row-between">
-            <h2 class="card-title">현재 출동 장비</h2>
-            <div class="btn-row">
-              <button id="btn-open-records" class="btn btn-ghost sm" type="button">🏆 기록/등급</button>
-              <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button">🎬 시연</button>
-              <button id="btn-open-shop-quick" class="btn btn-secondary sm" type="button">🛒 상점</button>
-            </div>
-          </div>
-          <div id="lobby-loadout-grid" class="loadout-grid"></div>
-        </div>
-
-        <!-- Mode Selector -->
-        <div class="segmented-tabs three-col" role="tablist">
-          <button id="tab-mode-main" class="seg-tab active" type="button" data-mode="main">🌙 야간 본게임</button>
-          <button id="tab-mode-bird" class="seg-tab" type="button" data-mode="bird">🐦 조류(주간)</button>
-          <button id="tab-mode-practice" class="seg-tab" type="button" data-mode="practice">🎯 연습</button>
-        </div>
-
-        <!-- MAIN GAME PANEL -->
-        <div id="panel-main-mode" class="mode-panel">
-          <div id="main-lock-banner" class="alert-banner warning hidden">
-            <div>
-              <strong>수렵면허 미취득</strong>
-              <p>수렵면허 퀴즈 60점 이상 합격 시 본게임 야간 출동이 해금됩니다.</p>
-            </div>
-            <button id="btn-unlock-quiz" class="btn btn-primary sm" type="button">시험 보기</button>
-          </div>
-
-          <div class="card">
+      <section id="screen-lobby" class="screen lobby-screen">
+        <div class="lobby-scroll-body">
+          <!-- Energy & Daily Sortie Gauge -->
+          <div id="lobby-energy-card" class="card energy-card">
             <div class="card-row-between">
-              <h3 class="card-title">출동 산악 구역 선택 (5개 구역)</h3>
-              <span class="night-tag">🌙 야간 고정</span>
+              <div class="energy-left">
+                <span class="energy-title">⚡ 출동 에너지</span>
+                <div id="energy-pips" class="energy-pips"></div>
+                <span id="energy-count-text" class="mono energy-count">5/5</span>
+              </div>
+              <div class="energy-right">
+                <span id="energy-timer-text" class="mono energy-timer">가득 참</span>
+                <span id="daily-sortie-text" class="mono daily-pill">오늘 0/15회</span>
+              </div>
             </div>
-            <div id="map-list" class="map-list"></div>
           </div>
 
-          <div class="card">
+          <!-- Current Loadout Summary -->
+          <div class="card loadout-card">
             <div class="card-row-between">
-              <h3 class="card-title">유해동물 개체수 비율 (야간)</h3>
-              <span class="card-sub">까치는 주간 조류 모드 분리</span>
-            </div>
-            <div id="ratio-presets" class="preset-chips"></div>
-            <div class="slider-group">
-              <div class="slider-row">
-                <label for="slider-water-deer">🦌 고라니 <span id="val-water-deer" class="mono">62%</span></label>
-                <input id="slider-water-deer" type="range" min="15" max="85" value="62" />
+              <h2 class="card-title">현재 출동 장비</h2>
+              <div class="btn-row">
+                <button id="btn-open-records" class="btn btn-ghost sm" type="button">🏆 기록/등급</button>
+                <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button">🎬 시연</button>
+                <button id="btn-open-shop-quick" class="btn btn-secondary sm" type="button">🛒 상점</button>
               </div>
-              <div class="slider-row">
-                <label for="slider-boar">🐗 멧돼지 <span id="val-boar" class="mono">38%</span></label>
-                <input id="slider-boar" type="range" min="15" max="85" value="38" />
+            </div>
+            <div id="lobby-loadout-grid" class="loadout-grid"></div>
+          </div>
+
+          <!-- Mode Selector -->
+          <div class="segmented-tabs three-col" role="tablist">
+            <button id="tab-mode-main" class="seg-tab active" type="button" data-mode="main">🌙 야간 본게임</button>
+            <button id="tab-mode-bird" class="seg-tab" type="button" data-mode="bird">🐦 조류(주간)</button>
+            <button id="tab-mode-practice" class="seg-tab" type="button" data-mode="practice">🎯 연습</button>
+          </div>
+
+          <!-- MAIN GAME PANEL -->
+          <div id="panel-main-mode" class="mode-panel">
+            <div id="main-lock-banner" class="alert-banner warning hidden">
+              <div>
+                <strong>수렵면허 미취득</strong>
+                <p>수렵면허 퀴즈 60점 이상 합격 시 본게임 야간 출동이 해금됩니다.</p>
+              </div>
+              <button id="btn-unlock-quiz" class="btn btn-primary sm" type="button">시험 보기</button>
+            </div>
+
+            <div class="card">
+              <div class="card-row-between">
+                <h3 class="card-title">출동 산악 구역 선택 (5개 구역)</h3>
+                <span class="night-tag">🌙 야간 고정</span>
+              </div>
+              <div id="map-list" class="map-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-row-between">
+                <h3 class="card-title">유해동물 개체수 비율 (야간)</h3>
+                <span class="card-sub">까치는 주간 조류 모드 분리</span>
+              </div>
+              <div id="ratio-presets" class="preset-chips"></div>
+              <div class="slider-group">
+                <div class="slider-row">
+                  <label for="slider-water-deer">🦌 고라니 <span id="val-water-deer" class="mono">62%</span></label>
+                  <input id="slider-water-deer" type="range" min="15" max="85" value="62" />
+                </div>
+                <div class="slider-row">
+                  <label for="slider-boar">🐗 멧돼지 <span id="val-boar" class="mono">38%</span></label>
+                  <input id="slider-boar" type="range" min="15" max="85" value="38" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card briefing-card">
+              <h3 class="card-title">📋 야간 출현 개체 식별 브리핑</h3>
+              <p class="card-sub">인게임에서는 허가·비허가 라벨이 표시되지 않습니다. 외형·실루엣·움직임으로 구분하세요.</p>
+              <div class="briefing-grid mt-8">
+                <div class="briefing-col ok">
+                  <strong>허가 유해조수</strong>
+                  <span>🐗 멧돼지 (20만원 · 대형/돌진)</span>
+                  <span>🦌 고라니 (5만원 · 뿔 없음/은폐)</span>
+                </div>
+                <div class="briefing-col warn">
+                  <strong>비허가 보호종 (-100만원)</strong>
+                  <span>🦌 사슴 (가지 뿔 윤곽)</span>
+                  <span>🦝 너구리 (둥근 체형/풍성한 꼬리)</span>
+                  <span>🐆 삵 (소형 날렵/긴 꼬리)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="info-note">
+              <span>💡</span>
+              <p>본게임 출동비 <strong>20,000원</strong>은 <strong>실제 사격 1발 이상</strong> 기록 시 정산 시점에 1회 지급됩니다.</p>
+            </div>
+          </div>
+
+          <!-- DAYTIME BIRD MODE PANEL -->
+          <div id="panel-bird-mode" class="mode-panel hidden">
+            <div class="card">
+              <div class="card-row-between">
+                <h3 class="card-title">☀️ 주간 공기총 조류 포획</h3>
+                <span class="status-tag passed">기본 공기총 지급</span>
+              </div>
+              <p class="card-sub">주간 개활지에서 기본 지급 <strong>4.5mm 공기총(납탄 40발)</strong>으로 유해 조류를 포획합니다. 착지·경계·이륙 타이밍을 노리세요.</p>
+              <div class="briefing-grid mt-12">
+                <div class="briefing-col ok">
+                  <strong>🐦 까치</strong>
+                  <span>보상금 10,000원</span>
+                  <span>소형 · 착지 후 고속 이륙</span>
+                </div>
+                <div class="briefing-col ok">
+                  <strong>🐓 수꿩</strong>
+                  <span>보상금 30,000원</span>
+                  <span>긴 꼬리 · 경계 후 급이륙</span>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="card briefing-card">
-            <h3 class="card-title">📋 야간 출현 개체 식별 브리핑</h3>
-            <p class="card-sub">인게임에서는 허가·비허가 라벨이 표시되지 않습니다. 외형·실루엣·움직임으로 구분하세요.</p>
-            <div class="briefing-grid mt-8">
-              <div class="briefing-col ok">
-                <strong>허가 유해조수</strong>
-                <span>🐗 멧돼지 (20만원 · 대형/돌진)</span>
-                <span>🦌 고라니 (5만원 · 뿔 없음/은폐)</span>
-              </div>
-              <div class="briefing-col warn">
-                <strong>비허가 보호종 (-100만원)</strong>
-                <span>🦌 사슴 (가지 뿔 윤곽)</span>
-                <span>🦝 너구리 (둥근 체형/풍성한 꼬리)</span>
-                <span>🐆 삵 (소형 날렵/긴 꼬리)</span>
-              </div>
+          <!-- PRACTICE GAME PANEL -->
+          <div id="panel-practice-mode" class="mode-panel hidden">
+            <div class="card">
+              <h3 class="card-title">종별 사격 연습 모드</h3>
+              <p class="card-sub">탄약은 <strong>무료·무제한</strong> 지급되며 포획 보상금은 지급되지 않습니다. 총기 반동과 탄속, 까치 비행 판정을 연습하세요.</p>
+              <div id="practice-species-grid" class="species-grid mt-12"></div>
             </div>
           </div>
+        </div>
 
-          <div class="info-note">
-            <span>💡</span>
-            <p>본게임 출동비 <strong>20,000원</strong>은 최소 1회 이상 사격 또는 탐지 활동 기록 시 정산 시점에 1회 지급됩니다.</p>
-          </div>
-
+        <!-- Fixed Bottom Deploy Action Bar (always visible without scrolling) -->
+        <div class="lobby-sticky-footer">
           <button id="btn-deploy-main" class="btn btn-accent full lg" type="button">🌙 야간 작전 출동</button>
-        </div>
-
-        <!-- DAYTIME BIRD MODE PANEL -->
-        <div id="panel-bird-mode" class="mode-panel hidden">
-          <div class="card">
-            <div class="card-row-between">
-              <h3 class="card-title">☀️ 주간 공기총 조류 포획</h3>
-              <span class="status-tag passed">기본 공기총 지급</span>
-            </div>
-            <p class="card-sub">주간 개활지에서 기본 지급 <strong>4.5mm 공기총(납탄 40발)</strong>으로 유해 조류를 포획합니다. 착지·경계·이륙 타이밍을 노리세요.</p>
-            <div class="briefing-grid mt-12">
-              <div class="briefing-col ok">
-                <strong>🐦 까치</strong>
-                <span>보상금 10,000원</span>
-                <span>소형 · 착지 후 고속 이륙</span>
-              </div>
-              <div class="briefing-col ok">
-                <strong>🐓 수꿩</strong>
-                <span>보상금 30,000원</span>
-                <span>긴 꼬리 · 경계 후 급이륙</span>
-              </div>
-            </div>
-          </div>
-          <button id="btn-deploy-bird" class="btn btn-accent full lg" type="button">☀️ 주간 조류 포획 출동</button>
-        </div>
-
-        <!-- PRACTICE GAME PANEL -->
-        <div id="panel-practice-mode" class="mode-panel hidden">
-          <div class="card">
-            <h3 class="card-title">종별 사격 연습 모드</h3>
-            <p class="card-sub">탄약은 <strong>무료·무제한</strong> 지급되며 포획 보상금은 지급되지 않습니다. 총기 반동과 탄속, 까치 비행 판정을 연습하세요.</p>
-            <div id="practice-species-grid" class="species-grid mt-12"></div>
-          </div>
-          <button id="btn-deploy-practice" class="btn btn-primary full lg" type="button">🎯 연습 사격장 입장</button>
+          <button id="btn-deploy-bird" class="btn btn-accent full lg hidden" type="button">☀️ 주간 조류 포획 출동</button>
+          <button id="btn-deploy-practice" class="btn btn-primary full lg hidden" type="button">🎯 연습 사격장 입장</button>
         </div>
       </section>
 
@@ -398,8 +403,8 @@
         <div class="hud-bottom">
           <div class="hud-controls-left">
             <div class="toggle-row compact">
-              <button id="btn-thermal-toggle" class="hud-ctl-btn compact thermal-btn" type="button">🌡️ 열화상<small>OFF</small></button>
-              <button id="btn-scope-toggle" class="hud-ctl-btn compact" type="button">🔭 배율<small>1x</small></button>
+              <button id="btn-thermal-toggle" class="hud-ctl-btn compact thermal-btn" type="button"><span id="thermal-btn-main">🌡️ 열화상</span><small id="thermal-btn-sub">OFF</small></button>
+              <button id="btn-scope-toggle" class="hud-ctl-btn compact" type="button"><span>🔭 배율</span><small id="scope-btn-sub">1x 기본</small></button>
             </div>
             <div id="jog-shuttle" class="jog-shuttle" aria-label="조그셔틀 이동 및 회전 컨트롤">
               <button id="jog-up" class="jog-btn jog-up" type="button" data-jog="up" title="전진 (W/↑)">▲</button>
@@ -552,7 +557,7 @@
           <span class="tut-dot"></span>
         </div>
         <label class="tut-checkbox-row mt-12">
-          <input id="chk-tut-hide" type="checkbox" checked />
+          <input id="chk-tut-hide" type="checkbox" />
           <span>다시 보지 않기 (상단 ❓ 버튼에서 언제든 다시 열 수 있습니다)</span>
         </label>
         <div class="btn-row mt-12">

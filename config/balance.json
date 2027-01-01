@@ -2,7 +2,7 @@
   "meta": {
     "gameTitle": "아임 헌터",
     "subtitle": "1인칭 유해야생동물 대응 시뮬레이션",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "currencyUnit": "원"
   },
   "energy": {
@@ -23,7 +23,7 @@
     "practiceRewardMultiplier": 0
   },
   "demoPreset": {
-    "playerName": "시연 대원 (DEMO)",
+    "playerName": "시연대원",
     "cash": 5000000,
     "weaponId": "beretta",
     "airRifleId": "air_magnum_sniper",

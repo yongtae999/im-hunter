@@ -111,11 +111,11 @@ html, body {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px 6px 3px 3px;
+  padding: 3px 7px 3px 3px;
   color: var(--text-main);
   cursor: pointer;
   min-width: 0;
-  max-width: 118px;
+  max-width: 126px;
 }
 
 .rank-pill {
@@ -159,7 +159,7 @@ html, body {
 .player-name {
   font-size: 11.5px;
   font-weight: 700;
-  max-width: 46px;
+  max-width: 56px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -260,7 +260,7 @@ html, body {
   inset: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 14px 14px 22px;
+  padding: 14px 14px calc(32px + env(safe-area-inset-bottom, 0px));
   display: none;
   flex-direction: column;
   gap: 12px;
@@ -269,6 +269,36 @@ html, body {
 
 .screen.active {
   display: flex;
+}
+
+.screen.lobby-screen {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.lobby-scroll-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lobby-sticky-footer {
+  flex-shrink: 0;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 17, 20, 0.96);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.38);
+}
+
+.sticky-bottom-actions {
+  margin-top: 4px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 }
 
 .screen.game-screen {
@@ -1830,6 +1860,7 @@ html, body {
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
+  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1845,6 +1876,7 @@ html, body {
   padding: 5px 10px;
   border-radius: 8px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 /* Target Info Pill */
@@ -1982,7 +2014,7 @@ html, body {
   align-items: center;
   line-height: 1.25;
   cursor: pointer;
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -2121,7 +2153,7 @@ html, body {
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -2139,7 +2171,7 @@ html, body {
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 4px 18px rgba(201, 42, 42, 0.5);
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;

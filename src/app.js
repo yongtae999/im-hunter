@@ -174,6 +174,8 @@ class App {
 
     const openTutorial = () => {
       stepIdx = 0;
+      const chk = document.getElementById('chk-tut-hide');
+      if (chk) chk.checked = false;
       renderTut();
       tutModal.classList.remove('hidden');
     };
@@ -530,13 +532,14 @@ class App {
     }
 
     document.getElementById('demo-active-bar').classList.toggle('hidden', !this.state.isDemoMode || this.currentScreen === 'game');
-    const profDemoBtn = document.getElementById('btn-toggle-demo-profile');
+    const profDemoCard = document.querySelector('.demo-card');
     const lobbyDemoBtn = document.getElementById('btn-toggle-demo-lobby');
-    if (profDemoBtn) {
-      profDemoBtn.textContent = this.state.isDemoMode ? '일반 세이브로 복귀' : '🎬 시연용 프리셋 전환';
+    // Avoid duplicate "일반 세이브로 복귀" buttons: keep top #demo-active-bar as single exit point while Demo is active
+    if (profDemoCard) {
+      profDemoCard.classList.toggle('hidden', this.state.isDemoMode);
     }
     if (lobbyDemoBtn) {
-      lobbyDemoBtn.textContent = this.state.isDemoMode ? '↩ 일반' : '🎬 시연';
+      lobbyDemoBtn.classList.toggle('hidden', this.state.isDemoMode);
     }
   }
 
@@ -748,6 +751,11 @@ class App {
     document.getElementById('panel-main-mode').classList.toggle('hidden', this.lobbyMode !== 'main');
     document.getElementById('panel-bird-mode').classList.toggle('hidden', this.lobbyMode !== 'bird');
     document.getElementById('panel-practice-mode').classList.toggle('hidden', this.lobbyMode !== 'practice');
+
+    // Sync sticky bottom deploy button with active mode tab
+    document.getElementById('btn-deploy-main').classList.toggle('hidden', this.lobbyMode !== 'main');
+    document.getElementById('btn-deploy-bird').classList.toggle('hidden', this.lobbyMode !== 'bird');
+    document.getElementById('btn-deploy-practice').classList.toggle('hidden', this.lobbyMode !== 'practice');
   }
 
   _renderDifficultyPresets() {
@@ -834,8 +842,8 @@ class App {
       : report.isBird
         ? '주간 조류모드 미적용'
         : report.hasActivity
-          ? '지급 완료 (활동 기록 확인)'
-          : '미지급 (사격·탐지 기록 없음)';
+          ? `지급 완료 (사격 ${report.shotsFired}발 확인)`
+          : '미지급 (실제 사격 1발 이상 필요)';
 
     const penaltyRowHtml = !report.isPractice && !report.isBird && report.injuries > 0
       ? `
@@ -886,7 +894,7 @@ class App {
       <div class="settle-row">
         <span>탄약 소모 <span class="muted">(${report.ammoName} ${report.shotsFired}발)</span></span>
         <span class="mono" style="color:${report.ammoCostEstimate > 0 ? 'var(--danger)' : 'var(--text-muted)'}">
-          ${report.isPractice || report.isBird ? '무료 (0원)' : `-${formatWon(report.ammoCostEstimate)}`}
+          ${report.isPractice || report.isBird ? '무료 (0원)' : (report.ammoCostEstimate > 0 ? `-${formatWon(report.ammoCostEstimate)}` : '0원')}
         </span>
       </div>
     `;

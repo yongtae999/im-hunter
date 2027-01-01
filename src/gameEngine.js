@@ -71,6 +71,8 @@ export class HuntingGameEngine {
     this._lastFireTs = 0;
     this.viewW = 0;
     this.viewH = 0;
+    this.lastLoopError = null;
+    this._lastErrorLogTs = 0;
 
     this.session = null;
     this.dragging = false;
@@ -306,6 +308,11 @@ export class HuntingGameEngine {
   }
 
   startSession({ mode, mapId, practiceSpecies, envCond }) {
+    // Cleanly stop any prior session/RAF/timers before initializing new sortie
+    this.stop();
+    this.lastLoopError = null;
+    this._lastErrorLogTs = 0;
+
     const isPractice = mode === 'practice';
     const isBird = mode === 'bird';
     const birdCfg = this.balance.birdMode;
@@ -315,11 +322,18 @@ export class HuntingGameEngine {
     const map = this.balance.maps.find((m) => m.id === mapId) || this.balance.maps[0];
     const thermalGear = isBird ? null : this.state.getEquippedThermal();
     const dogGear = isBird ? null : this.state.getEquippedDog();
-    const env = (!isPractice && !isBird && envCond) ? envCond : {
+    const defaultEnv = {
       weather: { id: 'clear', label: '맑음', visionMult: 1.0, mistBoost: 1.0, rainLevel: 0, windLevel: 0.35, swayMult: 1.0 },
       moon: { id: 'half', label: '반달', visionMult: 1.0, skyBright: 0 },
       battery: { id: 'normal', label: '표준 배터리', drainPerSec: 1.35, rechargePerSec: 0.55 }
     };
+    const env = (!isPractice && !isBird && envCond && typeof envCond === 'object')
+      ? {
+          weather: { ...defaultEnv.weather, ...(envCond.weather || {}) },
+          moon: { ...defaultEnv.moon, ...(envCond.moon || {}) },
+          battery: { ...defaultEnv.battery, ...(envCond.battery || {}) }
+        }
+      : defaultEnv;
 
     // Consume active consumables for non-practice sorties
     const usedConsumables = isPractice ? [] : this.state.consumeActiveConsumablesForSortie();
@@ -1342,9 +1356,25 @@ export class HuntingGameEngine {
     }
   }
 
+  _recordLoopError(phase, err) {
+    const now = performance.now();
+    const msg = err && err.message ? err.message : String(err);
+    const stack = err && err.stack ? err.stack : '';
+    const isNew = !this.lastLoopError || this.lastLoopError.phase !== phase || this.lastLoopError.message !== msg;
+    this.lastLoopError = { phase, message: msg, stack, ts: Date.now() };
+    if (typeof window !== 'undefined') {
+      window.__imHunterLastError = this.lastLoopError;
+    }
+    if (isNew || now - this._lastErrorLogTs > 3000) {
+      this._lastErrorLogTs = now;
+      console.error(`[I'M HUNTER] Loop error in ${phase}:`, msg, stack);
+    }
+  }
+
   _loop(ts) {
-    if (!this.running) return;
-    const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+    if (!this.running || !this.session) return;
+    const rawDt = (ts - this.lastTs) / 1000;
+    const dt = Number.isFinite(rawDt) ? clamp(rawDt, 0, 0.05) : 0.016;
     this.lastTs = ts;
 
     // Guard against 0x0 canvas right after display:none -> flex transition
@@ -1360,12 +1390,31 @@ export class HuntingGameEngine {
     }
 
     if (!this.paused) {
-      this._update(dt);
+      try {
+        this._update(dt);
+      } catch (err) {
+        this._recordLoopError('update', err);
+      }
     }
-    this._render();
-    this._renderRadar();
 
-    this.rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+    // Session may have finished cleanly inside _update() (timeout)
+    if (!this.running || !this.session) return;
+
+    try {
+      this._render();
+    } catch (err) {
+      this._recordLoopError('render', err);
+    }
+
+    try {
+      this._renderRadar();
+    } catch (err) {
+      this._recordLoopError('radar', err);
+    }
+
+    if (this.running && this.session) {
+      this.rafId = requestAnimationFrame((nextTs) => this._loop(nextTs));
+    }
   }
 
   _update(dt) {
@@ -1921,37 +1970,6 @@ export class HuntingGameEngine {
 
     // 1. Sky & Ground (biome-themed!)
     const theme = s.isBird ? 'day_hills' : (s.map.theme || 'alpine_rock');
-    // Rain streaks overlay & fog/moonlight atmosphere modulation
-    if (!isThermalPass && !s.isPractice && !s.isBird) {
-      const skyBright = s.env?.moon?.skyBright || 0;
-      if (skyBright < 0) {
-        ctx.fillStyle = `rgba(0, 4, 10, ${Math.abs(skyBright)})`;
-        ctx.fillRect(0, 0, W, H);
-      } else if (skyBright > 0) {
-        ctx.fillStyle = `rgba(170, 205, 240, ${skyBright * 0.25})`;
-        ctx.fillRect(0, 0, W, horizonY);
-      }
-      const mistBoost = s.env?.weather?.mistBoost || 1.0;
-      if (mistBoost > 1.2) {
-        ctx.fillStyle = `rgba(${mistRgb}, ${(mistBoost - 1.0) * 0.14})`;
-        ctx.fillRect(0, horizonY - 40, W, H - horizonY + 40);
-      }
-      const rainLv = s.env?.weather?.rainLevel || 0;
-      if (rainLv > 0.1) {
-        ctx.save();
-        ctx.strokeStyle = `rgba(190, 218, 240, ${0.26 * rainLv})`;
-        ctx.lineWidth = 1.1;
-        s.rainDrops.forEach((d) => {
-          const rx = d.x * W;
-          const ry = d.y * H;
-          ctx.beginPath();
-          ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - 4, ry + d.len);
-          ctx.stroke();
-        });
-        ctx.restore();
-      }
-    }
 
     if (isThermalPass) {
       const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
@@ -2345,9 +2363,11 @@ export class HuntingGameEngine {
     const s = this.session;
     const W = this.viewW;
     const H = this.viewH;
+    if (!ctx || !s || W <= 0 || H <= 0) return;
 
     // Apply camera shake + restrained walking head-bob (damped in 2x zoom)
     ctx.save();
+    try {
     let offsetX = 0;
     let offsetY = 0;
     if (s.shakeMag > 0.2) {
@@ -2441,8 +2461,9 @@ export class HuntingGameEngine {
       ctx.fillText(ef.text, ef.x, ef.y);
     });
     ctx.globalAlpha = 1;
-
-    ctx.restore();
+    } finally {
+      ctx.restore();
+    }
   }
 
   _drawWeaponAndMuzzle(ctx, W, H) {
@@ -2517,6 +2538,9 @@ export class HuntingGameEngine {
   }
 
   _drawAnimal(ctx, a, proj, thermal, thermalTier) {
+    if (!a || !a.spec || !proj || !Number.isFinite(proj.screenX) || !Number.isFinite(proj.screenY) || !Number.isFinite(proj.scaleFactor)) {
+      return;
+    }
     const { screenX: x, screenY: y } = proj;
     const sc = proj.scaleFactor * (a.isRare ? 1.22 : 1.0);
     const isMoving = a.pose === 'walk' || a.pose === 'flee' || a.pose === 'charge';

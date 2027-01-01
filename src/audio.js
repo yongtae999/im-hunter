@@ -174,32 +174,39 @@ class SoundEngine {
   }
 
   _distAttenuation(distanceMeters = 100) {
-    const d = Math.max(20, Math.min(800, distanceMeters));
+    const safeD = Number.isFinite(distanceMeters) ? distanceMeters : 100;
+    const d = Math.max(20, Math.min(800, safeD));
     return Math.max(0.22, Math.min(1.0, 1.0 - (d - 35) / 500));
   }
 
   // Creates a spatial audio destination chain: distance lowpass filter -> distance gain -> StereoPannerNode -> sfxBus
   _createSpatialChain(ctx, pan = 0, distanceMeters = 100) {
+    if (!ctx || !this.sfxBus) return null;
     const now = ctx.currentTime;
-    const atten = this._distAttenuation(distanceMeters);
+    const safeDist = Number.isFinite(distanceMeters) ? distanceMeters : 100;
+    const atten = this._distAttenuation(safeDist);
     const clampedPan = Math.max(-0.92, Math.min(0.92, Number.isFinite(pan) ? pan : 0));
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     // Farther sounds lose high-frequency crispness
-    const cutoff = Math.max(650, Math.min(5200, 4400 - (Math.max(20, distanceMeters) - 30) * 8.5));
+    const cutoff = Math.max(650, Math.min(5200, 4400 - (Math.max(20, safeDist) - 30) * 8.5));
     lp.frequency.setValueAtTime(cutoff, now);
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(atten, now);
 
-    if (typeof ctx.createStereoPanner === 'function') {
-      const panner = ctx.createStereoPanner();
-      panner.pan.setValueAtTime(clampedPan, now);
-      lp.connect(g).connect(panner).connect(this.sfxBus);
-    } else {
-      lp.connect(g).connect(this.sfxBus);
+    try {
+      if (typeof ctx.createStereoPanner === 'function') {
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(clampedPan, now);
+        lp.connect(g).connect(panner).connect(this.sfxBus);
+        return lp;
+      }
+    } catch {
+      // Fallback to mono sfxBus if StereoPannerNode is unavailable or throws on older WebKit
     }
+    lp.connect(g).connect(this.sfxBus);
     return lp;
   }
 
@@ -691,6 +698,7 @@ class SoundEngine {
     if (!ctx || !this._reserveVoice(0.55)) return;
     const now = ctx.currentTime;
     const dest = this._createSpatialChain(ctx, pan, distanceMeters);
+    if (!dest) return;
 
     [0, 0.22, 0.44].forEach((offset) => {
       const src = ctx.createBufferSource();
@@ -971,6 +979,7 @@ class SoundEngine {
     if (!ctx || !this._reserveVoice(0.35)) return;
     const now = ctx.currentTime;
     const dest = this._createSpatialChain(ctx, pan, distanceMeters);
+    if (!dest) return;
 
     const src = ctx.createBufferSource();
     src.buffer = this._createNoiseBuffer(ctx, 0.28, 1.3);
@@ -1047,6 +1056,7 @@ class SoundEngine {
     if (!ctx || !this._reserveVoice(0.2)) return;
     const now = ctx.currentTime;
     const dest = this._createSpatialChain(ctx, pan, distanceMeters);
+    if (!dest) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
@@ -1066,6 +1076,7 @@ class SoundEngine {
     if (!ctx || !this._reserveVoice(0.65)) return;
     const now = ctx.currentTime;
     const dest = this._createSpatialChain(ctx, pan, distanceMeters);
+    if (!dest) return;
 
     // Lead-in sniff + low growl (킁킁·으르렁)
     [0, 0.09].forEach((snOff) => {
@@ -1135,6 +1146,7 @@ class SoundEngine {
     if (!ctx || !this._reserveVoice(0.65, true)) return;
     const now = ctx.currentTime;
     const dest = this._createSpatialChain(ctx, pan, 45);
+    if (!dest) return;
 
     // Boar snort / heavy panting + accelerating hoofbeats
     [0, 0.22].forEach((offset) => {

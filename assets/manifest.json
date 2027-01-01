@@ -1,4 +1,20 @@
 {
-  "bg": {},
-  "sprites": {}
+  "bg": {
+    "zone_bukhan": "./assets/bg/bukhansan_night.webp",
+    "zone_chiak": "./assets/bg/chiaksan_night.webp",
+    "zone_taebaek": "./assets/bg/taebaeksan_night.webp",
+    "zone_jiri": "./assets/bg/jirisan_night.webp",
+    "zone_seorak": "./assets/bg/hallasan_night.webp"
+  },
+  "sprites": {
+    "boar": "./assets/sprites/boar.webp",
+    "water_deer": "./assets/sprites/water_deer.webp",
+    "deer": "./assets/sprites/deer.webp",
+    "raccoon_dog": "./assets/sprites/raccoon_dog.webp",
+    "leopard_cat": "./assets/sprites/leopard_cat.webp",
+    "badger": "./assets/sprites/badger.webp",
+    "magpie": "./assets/sprites/magpie.webp",
+    "male_pheasant": "./assets/sprites/male_pheasant.webp",
+    "cormorant": "./assets/sprites/cormorant.webp"
+  }
 }

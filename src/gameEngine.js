@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.11.0';
-import { formatWon } from './state.js?v=2.11.0';
-import { triggerHaptic } from './haptics.js?v=2.11.0';
-import { assets } from './assetsLoader.js?v=2.11.0';
+import { sound } from './audio.js?v=2.12.0';
+import { formatWon } from './state.js?v=2.12.0';
+import { triggerHaptic } from './haptics.js?v=2.12.0';
+import { assets } from './assetsLoader.js?v=2.12.0';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -2743,40 +2743,97 @@ export class HuntingGameEngine {
     // 2.5D Sprite Layer (if placed in assets/sprites/ & manifest.json, else procedural Canvas fallback below)
     const spriteImg = assets.getSpriteFrame(a.speciesId, a.gaitPhase);
     if (spriteImg) {
-      const spW = Math.max(24, a.spec.baseHitRadius * 2.2 * sc);
+      const widthScaleMap = {
+        boar: 2.55,
+        deer: 2.85,
+        water_deer: 2.45,
+        raccoon_dog: 2.35,
+        leopard_cat: 2.4,
+        badger: 2.3,
+        magpie: 2.25,
+        male_pheasant: 2.55,
+        cormorant: 2.65
+      };
+      const wMult = widthScaleMap[a.speciesId] || 2.4;
+      const spW = Math.max(28, a.spec.baseHitRadius * wMult * sc);
       const spH = spW * (spriteImg.naturalHeight / Math.max(1, spriteImg.naturalWidth));
+
+      // Align sprite bottom edge flush with groundY for ground animals (zero floating/sinking!)
+      const localBottomY = proj.isGroundAnchored && !a.spec.airborne
+        ? (proj.groundY - y)
+        : (spH * 0.5);
+      const spTopLocalY = localBottomY - spH;
+      const spCenterY = y + bounceY + spTopLocalY + spH * 0.5;
+
       if (thermal) {
-        ctx.filter = 'contrast(1.8) saturate(2.5) sepia(1) hue-rotate(-25deg) brightness(1.35)';
+        ctx.filter = 'contrast(1.9) saturate(3.2) sepia(1) hue-rotate(-32deg) brightness(1.45)';
         ctx.shadowColor = a.spec.thermalColor;
-        ctx.shadowBlur = thermalTier === 3 ? 20 : 12;
+        ctx.shadowBlur = thermalTier === 3 ? 22 : 14;
       }
-      ctx.drawImage(spriteImg, -spW / 2, -spH * 0.58, spW, spH);
+      if (a.spec.airborne && a.birdState === 'airborne') {
+        const glideTilt = Math.sin(a.gaitPhase * 0.7) * 0.08;
+        ctx.rotate(glideTilt);
+      }
+      ctx.drawImage(spriteImg, -spW / 2, spTopLocalY, spW, spH);
       ctx.filter = 'none';
       ctx.restore();
-      const anchorY = y + bounceY;
+
+      // Nocturnal Eyeshine on real 2.5D sprite (Thermal OFF + Night + 40~130m, per-species calibrated eye anchor)
+      const sRef = this.session;
+      if (!thermal && sRef && !sRef.isPractice && !sRef.isBird && !a.charging && a.distance >= 40 && a.distance <= 130) {
+        const spriteEyeNorm = {
+          boar: { nx: 0.82, ny: 0.34, col: '#ffae42' },
+          water_deer: { nx: 0.87, ny: 0.20, col: '#d6ff7a' },
+          deer: { nx: 0.88, ny: 0.36, col: '#ffe07a' },
+          raccoon_dog: { nx: 0.90, ny: 0.34, col: '#c9ff78' },
+          leopard_cat: { nx: 0.91, ny: 0.23, col: '#ffe57f' },
+          badger: { nx: 0.87, ny: 0.35, col: '#ffd26a' }
+        };
+        const em = spriteEyeNorm[a.speciesId];
+        if (em) {
+          const dirSign = a.dir < 0 ? -1 : 1;
+          const eyeX = x + dirSign * (em.nx - 0.5) * spW * depthRatio;
+          const eyeY = (y + bounceY + spTopLocalY) + em.ny * spH;
+          const eyeSep = Math.max(2.0, 2.5 * sc);
+          const flicker = 0.65 + 0.35 * Math.sin(sRef.elapsed * 3.4 + a.phase);
+          const eyeR = clamp(1.35 * sc, 1.0, 2.1);
+          ctx.save();
+          ctx.globalAlpha = clamp(flicker * (1 - (a.distance - 40) / 130), 0.3, 0.94);
+          ctx.shadowColor = em.col;
+          ctx.shadowBlur = 7;
+          ctx.fillStyle = em.col;
+          ctx.beginPath();
+          ctx.arc(eyeX - eyeSep * 0.45, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.arc(eyeX + eyeSep * 0.45, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       if (thermal && thermalTier === 3) {
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(x, anchorY, Math.max(16, a.spec.baseHitRadius * sc * 0.88), 0, Math.PI * 2);
+        ctx.arc(x, spCenterY, Math.max(16, a.spec.baseHitRadius * sc * 0.92), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
       if (thermal || a.hp < a.maxHp || a.charging) {
         ctx.save();
         ctx.textAlign = 'center';
+        const topLabelY = y + bounceY + spTopLocalY - 6;
         if (thermal) {
           ctx.font = '700 10px "JetBrains Mono", monospace';
           ctx.fillStyle = '#ffe082';
-          ctx.fillText(`${Math.round(a.distance)}m`, x, anchorY - Math.max(18, a.spec.baseHitRadius * sc * 0.92) - 5);
+          ctx.fillText(`${Math.round(a.distance)}m`, x, topLabelY);
         }
         if (a.hp < a.maxHp || a.charging) {
           const bw = 38;
           ctx.fillStyle = 'rgba(0,0,0,0.7)';
-          ctx.fillRect(x - bw / 2, anchorY - 20 * sc, bw, 4);
+          ctx.fillRect(x - bw / 2, topLabelY + 3, bw, 4);
           ctx.fillStyle = a.charging ? '#ff2a2a' : '#ff6b6b';
-          ctx.fillRect(x - bw / 2, anchorY - 20 * sc, bw * (a.hp / a.maxHp), 4);
+          ctx.fillRect(x - bw / 2, topLabelY + 3, bw * (a.hp / a.maxHp), 4);
         }
         ctx.restore();
       }

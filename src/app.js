@@ -1,10 +1,10 @@
-import { GameState, formatWon } from './state.js?v=2.11.0';
-import { QuizController } from './quiz.js?v=2.11.0';
-import { ShopController } from './shop.js?v=2.11.0';
-import { HuntingGameEngine } from './gameEngine.js?v=2.11.0';
-import { sound } from './audio.js?v=2.11.0';
-import { assets } from './assetsLoader.js?v=2.11.0';
-import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.11.0';
+import { GameState, formatWon } from './state.js?v=2.12.0';
+import { QuizController } from './quiz.js?v=2.12.0';
+import { ShopController } from './shop.js?v=2.12.0';
+import { HuntingGameEngine } from './gameEngine.js?v=2.12.0';
+import { sound } from './audio.js?v=2.12.0';
+import { assets } from './assetsLoader.js?v=2.12.0';
+import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.12.0';
 
 class App {
   constructor() {
@@ -35,8 +35,8 @@ class App {
   async init() {
     try {
       const [balanceRes, quizRes] = await Promise.all([
-        fetch('./config/balance.json?v=2.11.0'),
-        fetch('./data/license_quiz.json?v=2.11.0')
+        fetch('./config/balance.json?v=2.12.0'),
+        fetch('./data/license_quiz.json?v=2.12.0')
       ]);
       if (!balanceRes.ok || !quizRes.ok) {
         throw new Error('설정 또는 퀴즈 JSON 파일을 불러오지 못했습니다.');

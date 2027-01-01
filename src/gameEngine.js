@@ -1,6 +1,6 @@
-import { sound } from './audio.js?v=2.9.2';
-import { formatWon } from './state.js?v=2.9.2';
-import { triggerHaptic } from './haptics.js?v=2.9.2';
+import { sound } from './audio.js?v=2.9.3';
+import { formatWon } from './state.js?v=2.9.3';
+import { triggerHaptic } from './haptics.js?v=2.9.3';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));

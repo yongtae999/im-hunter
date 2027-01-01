@@ -39,17 +39,15 @@ class SoundEngine {
     this._bindLifecycleHandlers();
   }
 
-  // Preload local CC0 gunshot & reload WAV samples into ArrayBuffer/AudioBuffer cache
+  // Preload local CC0 gunshot/bolt-reload MP3 & daytime airgun WAV into ArrayBuffer/AudioBuffer cache
   async preloadSamples(version = '') {
     if (this._samplesPreloaded) return;
     this._samplesPreloaded = true;
     this._sampleAssetVersion = version || '';
     const q = version ? `?v=${encodeURIComponent(version)}` : '';
     const manifest = {
-      shotgun_night: `./assets/sfx/shotgun_night.wav${q}`,
-      rifle_night: `./assets/sfx/rifle_night.wav${q}`,
-      airgun_day: `./assets/sfx/airgun_day.wav${q}`,
-      reload_mech: `./assets/sfx/reload_mech.wav${q}`
+      rifle_shot_and_reload: `./assets/sfx/fs-149177-rifle-shot-and-reload.mp3${q}`,
+      airgun_day: `./assets/sfx/airgun_day.wav${q}`
     };
 
     await Promise.all(Object.entries(manifest).map(async ([key, url]) => {
@@ -67,12 +65,97 @@ class SoundEngine {
     }));
   }
 
+  _sliceAudioBuffer(decoded, startSec, endSec, fadeSec = 0.008) {
+    if (!this.ctx || !decoded) return null;
+    const sr = decoded.sampleRate;
+    const sIdx = Math.max(0, Math.floor(startSec * sr));
+    const eIdx = Math.min(decoded.length, Math.floor(endSec * sr));
+    const len = eIdx - sIdx;
+    if (len < Math.floor(sr * 0.06)) return null;
+
+    const chCount = decoded.numberOfChannels;
+    const out = this.ctx.createBuffer(chCount, len, sr);
+    const fadeSamples = Math.min(Math.floor(len * 0.15), Math.floor(fadeSec * sr));
+
+    for (let ch = 0; ch < chCount; ch++) {
+      const src = decoded.getChannelData(ch);
+      const dst = out.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        let sample = src[sIdx + i];
+        if (i < fadeSamples) {
+          sample *= i / Math.max(1, fadeSamples);
+        } else if (i > len - fadeSamples) {
+          sample *= (len - i) / Math.max(1, fadeSamples);
+        }
+        dst[i] = sample;
+      }
+    }
+    return out;
+  }
+
+  // Splits 1.5s CC0 recording (1: shot -> 2: short silence -> 3: bolt reload clack) by RMS silence valley
+  _splitRifleShotAndReload(decoded) {
+    const dur = decoded.duration || 1.52;
+    const sr = decoded.sampleRate;
+    const data = decoded.getChannelData(0);
+
+    // Compute 15ms RMS energy windows to locate the quietest valley between shot (0..0.5s) and bolt reload (0.65..1.5s)
+    const winSize = Math.max(64, Math.floor(sr * 0.015));
+    const searchStart = Math.floor(Math.min(dur * 0.28, 0.35) * sr);
+    const searchEnd = Math.floor(Math.min(dur * 0.72, 1.05) * sr);
+    let minRms = Infinity;
+    let valleySample = Math.floor(dur * 0.48 * sr);
+
+    for (let pos = searchStart; pos < searchEnd - winSize; pos += Math.floor(winSize / 2)) {
+      let sum = 0;
+      for (let k = 0; k < winSize; k++) {
+        const v = data[pos + k];
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / winSize);
+      if (rms < minRms) {
+        minRms = rms;
+        valleySample = pos + Math.floor(winSize / 2);
+      }
+    }
+
+    const splitSec = Math.max(0.28, Math.min(dur - 0.28, valleySample / sr));
+
+    // Trim leading silence on Part 2 (bolt reload) so reload clack starts snappily
+    let reloadStartSample = valleySample;
+    const peakThreshold = 0.018;
+    for (let i = valleySample; i < decoded.length - 1; i++) {
+      if (Math.abs(data[i]) >= peakThreshold) {
+        reloadStartSample = Math.max(valleySample, i - Math.floor(sr * 0.01));
+        break;
+      }
+    }
+    const reloadStartSec = Math.min(dur - 0.15, reloadStartSample / sr);
+
+    const shotBuf = this._sliceAudioBuffer(decoded, 0, splitSec, 0.012);
+    const reloadBuf = this._sliceAudioBuffer(decoded, reloadStartSec, dur, 0.008);
+
+    if (shotBuf) {
+      this._sampleBuffers.set('rifle_night', shotBuf);
+      this._sampleBuffers.set('shotgun_night', shotBuf);
+    }
+    if (reloadBuf) {
+      this._sampleBuffers.set('reload_mech', reloadBuf);
+    }
+  }
+
   async _decodeSample(key, arrBuf) {
-    if (!this.ctx || !arrBuf || this._sampleBuffers.has(key)) return;
+    if (!this.ctx || !arrBuf) return;
+    if (key === 'rifle_shot_and_reload' && this._sampleBuffers.has('rifle_night')) return;
+    if (key !== 'rifle_shot_and_reload' && this._sampleBuffers.has(key)) return;
     try {
       const cloned = arrBuf.slice(0);
       const decoded = await this.ctx.decodeAudioData(cloned);
-      this._sampleBuffers.set(key, decoded);
+      if (key === 'rifle_shot_and_reload') {
+        this._splitRifleShotAndReload(decoded);
+      } else {
+        this._sampleBuffers.set(key, decoded);
+      }
     } catch {
       // Keep procedural fallback if decode fails
     }
@@ -81,7 +164,9 @@ class SoundEngine {
   _decodePendingSamples() {
     if (!this.ctx || this._sampleRaw.size === 0) return;
     this._sampleRaw.forEach((arrBuf, key) => {
-      if (!this._sampleBuffers.has(key)) {
+      if (key === 'rifle_shot_and_reload') {
+        if (!this._sampleBuffers.has('rifle_night')) this._decodeSample(key, arrBuf);
+      } else if (!this._sampleBuffers.has(key)) {
         this._decodeSample(key, arrBuf);
       }
     });
@@ -863,14 +948,15 @@ class SoundEngine {
     } else {
       const isHeavyShotgun = weaponId === 'remington' || weaponId === 'browning';
       const sampleKey = isHeavyShotgun ? 'shotgun_night' : 'rifle_night';
+      // Differentiate heavy shotguns (deeper 0.88~0.93x pitch) vs tactical rifles (0.98~1.05x) with ±5% micro-randomization
       const pitchMap = {
-        remington: 0.96,
-        browning: 1.0,
+        remington: 0.88,
+        browning: 0.92,
         benelli: 0.98,
-        winchester: 1.03,
+        winchester: 1.02,
         beretta: 1.05
       };
-      if (this._playSampleBuffer(sampleKey, 0.95, pitchMap[weaponId] || 1.0)) {
+      if (this._playSampleBuffer(sampleKey, isHeavyShotgun ? 0.98 : 0.94, pitchMap[weaponId] || 1.0)) {
         return;
       }
     }

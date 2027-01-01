@@ -1,9 +1,9 @@
-import { GameState, formatWon } from './state.js?v=2.9.2';
-import { QuizController } from './quiz.js?v=2.9.2';
-import { ShopController } from './shop.js?v=2.9.2';
-import { HuntingGameEngine } from './gameEngine.js?v=2.9.2';
-import { sound } from './audio.js?v=2.9.2';
-import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.9.2';
+import { GameState, formatWon } from './state.js?v=2.9.3';
+import { QuizController } from './quiz.js?v=2.9.3';
+import { ShopController } from './shop.js?v=2.9.3';
+import { HuntingGameEngine } from './gameEngine.js?v=2.9.3';
+import { sound } from './audio.js?v=2.9.3';
+import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.9.3';
 
 class App {
   constructor() {
@@ -34,8 +34,8 @@ class App {
   async init() {
     try {
       const [balanceRes, quizRes] = await Promise.all([
-        fetch('./config/balance.json?v=2.9.2'),
-        fetch('./data/license_quiz.json?v=2.9.2')
+        fetch('./config/balance.json?v=2.9.3'),
+        fetch('./data/license_quiz.json?v=2.9.3')
       ]);
       if (!balanceRes.ok || !quizRes.ok) {
         throw new Error('설정 또는 퀴즈 JSON 파일을 불러오지 못했습니다.');

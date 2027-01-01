@@ -1,6 +1,6 @@
-import { formatWon } from './state.js?v=2.9.2';
-import { sound } from './audio.js?v=2.9.2';
-import { getItemIllustrationSvg } from './art.js?v=2.9.2';
+import { formatWon } from './state.js?v=2.9.3';
+import { sound } from './audio.js?v=2.9.3';
+import { getItemIllustrationSvg } from './art.js?v=2.9.3';
 
 export class ShopController {
   constructor(balance, state, callbacks) {

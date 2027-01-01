@@ -29,8 +29,84 @@ class SoundEngine {
     this._introPlaying = false;
     this._pausedByLifecycle = false;
 
+    // Local SFX sample AudioBuffer cache (preloaded from ./assets/sfx/)
+    this._sampleRaw = new Map();
+    this._sampleBuffers = new Map();
+    this._samplesPreloaded = false;
+    this._sampleAssetVersion = '';
+
     this._bindSafariUnlock();
     this._bindLifecycleHandlers();
+  }
+
+  // Preload local CC0 gunshot & reload WAV samples into ArrayBuffer/AudioBuffer cache
+  async preloadSamples(version = '') {
+    if (this._samplesPreloaded) return;
+    this._samplesPreloaded = true;
+    this._sampleAssetVersion = version || '';
+    const q = version ? `?v=${encodeURIComponent(version)}` : '';
+    const manifest = {
+      shotgun_night: `./assets/sfx/shotgun_night.wav${q}`,
+      rifle_night: `./assets/sfx/rifle_night.wav${q}`,
+      airgun_day: `./assets/sfx/airgun_day.wav${q}`,
+      reload_mech: `./assets/sfx/reload_mech.wav${q}`
+    };
+
+    await Promise.all(Object.entries(manifest).map(async ([key, url]) => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const arrBuf = await res.arrayBuffer();
+        this._sampleRaw.set(key, arrBuf);
+        if (this.ctx) {
+          await this._decodeSample(key, arrBuf);
+        }
+      } catch {
+        // Fallback to procedural Web Audio synthesis on fetch/decode failure
+      }
+    }));
+  }
+
+  async _decodeSample(key, arrBuf) {
+    if (!this.ctx || !arrBuf || this._sampleBuffers.has(key)) return;
+    try {
+      const cloned = arrBuf.slice(0);
+      const decoded = await this.ctx.decodeAudioData(cloned);
+      this._sampleBuffers.set(key, decoded);
+    } catch {
+      // Keep procedural fallback if decode fails
+    }
+  }
+
+  _decodePendingSamples() {
+    if (!this.ctx || this._sampleRaw.size === 0) return;
+    this._sampleRaw.forEach((arrBuf, key) => {
+      if (!this._sampleBuffers.has(key)) {
+        this._decodeSample(key, arrBuf);
+      }
+    });
+  }
+
+  _playSampleBuffer(key, baseGain = 0.92, pitchCenter = 1.0) {
+    const buf = this._sampleBuffers.get(key);
+    if (!buf || !this.ctx || !this.sfxBus) return false;
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      // ±5% micro-randomization on pitch & gain for natural acoustic variety
+      const pitchJitter = pitchCenter * (0.95 + Math.random() * 0.1);
+      const gainJitter = baseGain * (0.95 + Math.random() * 0.1);
+      src.playbackRate.setValueAtTime(pitchJitter, now);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(gainJitter, now);
+      src.connect(g).connect(this.sfxBus);
+      src.start(now);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   applySettings({ sfxVolume, bgmVolume, sfxMuted, bgmMuted }) {
@@ -92,6 +168,7 @@ class SoundEngine {
         src.connect(this.masterBus);
         src.start(0);
         this._unlocked = true;
+        this._decodePendingSamples();
         if (this._ambienceMode && this._ambienceNodes.length === 0) {
           const pendingMode = this._ambienceMode;
           const pendingTheme = this._ambienceTheme;
@@ -771,11 +848,33 @@ class SoundEngine {
     osc.stop(now + 0.055);
   }
 
-  // Rich 3-layer gunshot (low punch + mid/high crack + mountain valley echo)
+  // Rich gunshot: plays preloaded local AudioBuffer sample (±5% pitch/gain randomization) with automatic Web Audio synthesis fallback
   playShot(weaponId = 'remington') {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.9, true)) return;
+    this._decodePendingSamples();
+
+    if (weaponId.startsWith('air_')) {
+      const isMagnum = weaponId === 'air_magnum_sniper';
+      if (this._playSampleBuffer('airgun_day', isMagnum ? 0.96 : 0.84, isMagnum ? 0.93 : 1.04)) {
+        return;
+      }
+    } else {
+      const isHeavyShotgun = weaponId === 'remington' || weaponId === 'browning';
+      const sampleKey = isHeavyShotgun ? 'shotgun_night' : 'rifle_night';
+      const pitchMap = {
+        remington: 0.96,
+        browning: 1.0,
+        benelli: 0.98,
+        winchester: 1.03,
+        beretta: 1.05
+      };
+      if (this._playSampleBuffer(sampleKey, 0.95, pitchMap[weaponId] || 1.0)) {
+        return;
+      }
+    }
+
     const now = ctx.currentTime;
 
     if (weaponId.startsWith('air_')) {
@@ -903,6 +1002,10 @@ class SoundEngine {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(durationSec)) return;
+    this._decodePendingSamples();
+    if (!isAir && this._playSampleBuffer('reload_mech', 0.82, 1.0)) {
+      return;
+    }
     const now = ctx.currentTime;
     const d = Math.max(0.8, durationSec);
 

@@ -1,5 +1,6 @@
-import { sound } from './audio.js';
-import { formatWon } from './state.js';
+import { sound } from './audio.js?v=2.9.2';
+import { formatWon } from './state.js?v=2.9.2';
+import { triggerHaptic } from './haptics.js?v=2.9.2';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -410,6 +411,8 @@ export class HuntingGameEngine {
       shakeMag: 0,
       muzzleFlash: 0,
       muzzleSparks: [],
+      hitstopTimer: 0,
+      impactFlash: null,
       fireCooldown: 0,
       mag: initialMag,
       reserve: initialReserve,
@@ -836,6 +839,7 @@ export class HuntingGameEngine {
     s.injuries += 1;
     s.shakeMag = 24;
     sound.playDamageImpact();
+    triggerHaptic('damage');
 
     // Trigger red damage flash animation
     this.els.damageFlash.classList.remove('hidden');
@@ -1152,6 +1156,7 @@ export class HuntingGameEngine {
     }
 
     sound.playShot(s.weapon.id);
+    triggerHaptic(s.isBird ? 'airgun' : 'fire');
 
     const sway = this._getSwayOffset();
     const retX = this.viewW / 2 + s.reticleOffsetX + sway.x + s.recoilX;
@@ -1212,6 +1217,9 @@ export class HuntingGameEngine {
             // Misidentification capture of protected species!
             sound.playProtectedAlert();
             sound.playDamageImpact();
+            triggerHaptic('protected');
+            s.hitstopTimer = 0.036;
+            s.impactFlash = { x: proj.screenX, y: proj.screenY, color: '#ff5c5c', life: 0.24 };
             s.shakeMag = 16;
             s.protectedCaptures[animal.speciesId] = (s.protectedCaptures[animal.speciesId] || 0) + 1;
             s.protectedKillCount += 1;
@@ -1232,6 +1240,9 @@ export class HuntingGameEngine {
             this._pushToast(`비허가 개체 포획! 벌금 ${formatWon(fine)}`, 'miss');
           } else {
             sound.playHit(true, animal.distance);
+            triggerHaptic('kill');
+            s.hitstopTimer = 0.038;
+            s.impactFlash = { x: proj.screenX, y: proj.screenY, color: '#79f2b2', life: 0.24 };
             const wasCharging = animal.charging;
             const unitReward = animal.isRare
               ? (this.balance.economy.rareBoarReward || 350000)
@@ -1264,6 +1275,9 @@ export class HuntingGameEngine {
           }
         } else {
           sound.playHit(false, animal.distance);
+          triggerHaptic('hit');
+          s.hitstopTimer = 0.026;
+          s.impactFlash = { x: proj.screenX, y: proj.screenY, color: '#ffd67a', life: 0.2 };
           // Wounded boar at close-mid range may charge!
           if (!s.isPractice && animal.speciesId === 'boar' && animal.distance <= 145 && !animal.charging && Math.random() < 0.55) {
             this._triggerBoarCharge(animal);
@@ -1419,6 +1433,21 @@ export class HuntingGameEngine {
 
   _update(dt) {
     const s = this.session;
+    // Brief 26~38ms hitstop on target impact for crisp tactile feel
+    if (s.hitstopTimer > 0) {
+      s.hitstopTimer = Math.max(0, s.hitstopTimer - dt);
+      if (s.impactFlash) {
+        s.impactFlash.life = Math.max(0, s.impactFlash.life - dt);
+        if (s.impactFlash.life <= 0) s.impactFlash = null;
+      }
+      if (s.muzzleFlash > 0) s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 5);
+      return;
+    }
+    if (s.impactFlash) {
+      s.impactFlash.life = Math.max(0, s.impactFlash.life - dt);
+      if (s.impactFlash.life <= 0) s.impactFlash = null;
+    }
+
     s.elapsed += dt;
     s.timeLeft -= dt;
 
@@ -2451,6 +2480,19 @@ export class HuntingGameEngine {
     const cx = W / 2 + s.reticleOffsetX + sway.x + s.recoilX;
     const cy = H / 2 + s.reticleOffsetY + sway.y - s.recoilY;
     this._drawReticle(ctx, cx, cy, s.zoomed, thermalActive);
+
+    // Impact hit-confirmation shock ring (visual compensation on iOS Safari + hitstop feedback)
+    if (s.impactFlash && s.impactFlash.life > 0) {
+      const p = 1 - s.impactFlash.life / 0.24;
+      ctx.save();
+      ctx.strokeStyle = s.impactFlash.color;
+      ctx.globalAlpha = clamp(s.impactFlash.life / 0.24, 0, 1);
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(s.impactFlash.x, s.impactFlash.y, 12 + p * 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Floating combat text
     ctx.font = '700 13px "Noto Sans KR", sans-serif';

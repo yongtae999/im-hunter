@@ -1,4 +1,4 @@
-import { sound } from './audio.js';
+import { sound } from './audio.js?v=2.9.2';
 
 function shuffleArray(items) {
   const arr = [...items];

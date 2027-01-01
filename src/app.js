@@ -1,9 +1,9 @@
-import { GameState, formatWon } from './state.js';
-import { QuizController } from './quiz.js';
-import { ShopController } from './shop.js';
-import { HuntingGameEngine } from './gameEngine.js';
-import { sound } from './audio.js';
-import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js';
+import { GameState, formatWon } from './state.js?v=2.9.2';
+import { QuizController } from './quiz.js?v=2.9.2';
+import { ShopController } from './shop.js?v=2.9.2';
+import { HuntingGameEngine } from './gameEngine.js?v=2.9.2';
+import { sound } from './audio.js?v=2.9.2';
+import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.9.2';
 
 class App {
   constructor() {
@@ -34,8 +34,8 @@ class App {
   async init() {
     try {
       const [balanceRes, quizRes] = await Promise.all([
-        fetch('./config/balance.json'),
-        fetch('./data/license_quiz.json')
+        fetch('./config/balance.json?v=2.9.2'),
+        fetch('./data/license_quiz.json?v=2.9.2')
       ]);
       if (!balanceRes.ok || !quizRes.ok) {
         throw new Error('설정 또는 퀴즈 JSON 파일을 불러오지 못했습니다.');
@@ -52,6 +52,7 @@ class App {
 
     this.state = new GameState(this.balance);
     sound.applySettings(this.state.settings);
+    sound.preloadSamples(this.balance?.meta?.version || '');
 
     this.quiz = new QuizController(this.quizData, this.balance, this.state, {
       onExit: () => this.navigate('profile'),

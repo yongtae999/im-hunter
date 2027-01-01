@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.12.0';
-import { formatWon } from './state.js?v=2.12.0';
-import { triggerHaptic } from './haptics.js?v=2.12.0';
-import { assets } from './assetsLoader.js?v=2.12.0';
+import { sound } from './audio.js?v=2.12.1';
+import { formatWon } from './state.js?v=2.12.1';
+import { triggerHaptic } from './haptics.js?v=2.12.1';
+import { assets } from './assetsLoader.js?v=2.12.1';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -2191,6 +2191,7 @@ export class HuntingGameEngine {
 
     // 3. 2.5D Real-Photo Background Layer (with yaw parallax + automatic procedural 4-layer mountain fallback)
     const bgPhoto = (!s.isBird && !s.isPractice) ? assets.getBackground(s.map.id) : null;
+    const hasBgImage = Boolean(bgPhoto);
     const ridgeColors = isThermalPass
       ? ['#191542', '#151238', '#110e2e', '#0c0a24']
       : s.isBird
@@ -2291,8 +2292,9 @@ export class HuntingGameEngine {
 
     drawAnimalList(visibleAnimals.filter((a) => a.distance > 165 && !a.charging));
 
-    // 5. Dense Midground Trees & Biome Rocks / Crags (depth-scaled parallax)
-    s.rocks.forEach((rk) => {
+    // 5. Dense Midground Trees & Biome Rocks / Crags (drawn ONLY in procedural fallback when hasBgImage === false)
+    if (!hasBgImage) {
+      s.rocks.forEach((rk) => {
       const relYaw = rk.yaw - s.aimYaw * 0.94;
       if (Math.abs(relYaw) > fov * 0.82) return;
       const depthScale = clamp(145 / Math.max(45, rk.dist || 140), 0.45, 2.0);
@@ -2322,9 +2324,9 @@ export class HuntingGameEngine {
         ctx.closePath();
         ctx.fill();
       }
-    });
+      });
 
-    s.midTrees.forEach((tr) => {
+      s.midTrees.forEach((tr) => {
       const relYaw = tr.yaw - s.aimYaw * 0.96;
       if (Math.abs(relYaw) > fov * 0.82) return;
       const scale = clamp(145 / Math.max(52, tr.dist), 0.38, 2.05);
@@ -2358,7 +2360,8 @@ export class HuntingGameEngine {
         ctx.closePath();
         ctx.fill();
       }
-    });
+      });
+    }
 
     // 6. Mid-Distance Animals (85m..165m) + Dust Particles
     drawAnimalList(visibleAnimals.filter((a) => a.distance <= 165 && a.distance > 85 && !a.charging));
@@ -2371,23 +2374,25 @@ export class HuntingGameEngine {
       ctx.fill();
     });
 
-    // 7. Foreground Cover Bushes & Swaying Silver Grass / Reeds (strong forward/back depth scaling)
-    s.coverBushes.forEach((b) => {
-      const relYaw = b.yaw - s.aimYaw * 1.28;
-      if (Math.abs(relYaw) > fov * 0.78) return;
-      const fgScale = clamp(86 / Math.max(30, b.dist || 80), 0.55, 2.35);
-      const spread = 1 + Math.max(0, fgScale - 0.9) * 0.45;
-      const bx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
-      const by = horizonY + 26 + fgScale * 26;
-      ctx.fillStyle = isThermalPass
-        ? 'rgba(18, 15, 44, 0.88)'
-        : s.isBird
-          ? 'rgba(32, 62, 28, 0.9)'
-          : 'rgba(4, 10, 14, 0.92)';
-      ctx.beginPath();
-      ctx.ellipse(bx, by, b.width * 0.52 * fgScale, b.height * 0.42 * fgScale, 0, Math.PI, Math.PI * 2);
-      ctx.fill();
-    });
+    // 7. Foreground Cover Bushes (procedural fallback only; cover logic in _update() stays active) & Swaying Reeds
+    if (!hasBgImage) {
+      s.coverBushes.forEach((b) => {
+        const relYaw = b.yaw - s.aimYaw * 1.28;
+        if (Math.abs(relYaw) > fov * 0.78) return;
+        const fgScale = clamp(86 / Math.max(30, b.dist || 80), 0.55, 2.35);
+        const spread = 1 + Math.max(0, fgScale - 0.9) * 0.45;
+        const bx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+        const by = horizonY + 26 + fgScale * 26;
+        ctx.fillStyle = isThermalPass
+          ? 'rgba(18, 15, 44, 0.88)'
+          : s.isBird
+            ? 'rgba(32, 62, 28, 0.9)'
+            : 'rgba(4, 10, 14, 0.92)';
+        ctx.beginPath();
+        ctx.ellipse(bx, by, b.width * 0.52 * fgScale, b.height * 0.42 * fgScale, 0, Math.PI, Math.PI * 2);
+        ctx.fill();
+      });
+    }
 
     s.reeds.forEach((rd) => {
       const relYaw = rd.yaw - s.aimYaw * 1.32;

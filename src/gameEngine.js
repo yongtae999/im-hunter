@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.10.0';
-import { formatWon } from './state.js?v=2.10.0';
-import { triggerHaptic } from './haptics.js?v=2.10.0';
-import { assets } from './assetsLoader.js?v=2.10.0';
+import { sound } from './audio.js?v=2.11.0';
+import { formatWon } from './state.js?v=2.11.0';
+import { triggerHaptic } from './haptics.js?v=2.11.0';
+import { assets } from './assetsLoader.js?v=2.11.0';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -411,9 +411,13 @@ export class HuntingGameEngine {
       barrelKick: 0,
       shakeMag: 0,
       muzzleFlash: 0,
+      muzzleAfterglow: 0,
       muzzleSparks: [],
       hitstopTimer: 0,
       impactFlash: null,
+      threatDuckActive: false,
+      threatDuckCooldown: 0,
+      offscreenAudioCooldown: 2.0,
       fireCooldown: 0,
       mag: initialMag,
       reserve: initialReserve,
@@ -784,6 +788,7 @@ export class HuntingGameEngine {
       aiState: 'roam', // 'idle' | 'roam' | 'approach' | 'retreat' | 'evade'
       aiTimer: randRange(2.4, 5.2),
       stepAudioTimer: randRange(1.6, 3.2),
+      offscreenAudioCooldown: randRange(3.5, 6.5),
       pose: 'walk',
       idleTimer: randRange(4.0, 8.5),
       gaitPhase: Math.random() * Math.PI * 2,
@@ -832,6 +837,11 @@ export class HuntingGameEngine {
     const extraSec = s.dogGear?.chargeExtraSec || 0;
     boar.chargeTimer = (boar.spec.chargeDurationSec || 3.8) + extraSec;
     const pan = this._calcPan(boar.yaw);
+    if (!s.threatDuckActive) {
+      s.threatDuckActive = true;
+      s.threatDuckCooldown = 5.5;
+      sound.duckAmbienceForThreat(0.55);
+    }
     sound.playChargeWarning(pan);
 
     const hasChargeAlert = s.dogGear && s.dogGear.features.includes('charge_alert');
@@ -1153,6 +1163,7 @@ export class HuntingGameEngine {
     s.shotsFired += 1;
     s.fireCooldown = s.weapon.gameplay.fireCooldownSec;
     s.muzzleFlash = 1.0;
+    s.muzzleAfterglow = (!s.isBird && !s.isPractice) ? 0.25 : 0;
     s.barrelKick = 1.0;
     s.shakeMag = Math.max(s.shakeMag, s.weapon.gameplay.recoilKickPx * 0.24);
     s.muzzleSparks = Array.from({ length: 7 }, () => ({
@@ -1480,9 +1491,12 @@ export class HuntingGameEngine {
 
     if (s.fireCooldown > 0) s.fireCooldown = Math.max(0, s.fireCooldown - dt);
     if (s.muzzleFlash > 0) s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 9);
+    if (s.muzzleAfterglow > 0) s.muzzleAfterglow = Math.max(0, s.muzzleAfterglow - dt);
     if (s.barrelKick > 0) s.barrelKick = Math.max(0, s.barrelKick - dt * 6);
     if (s.shakeMag > 0) s.shakeMag = Math.max(0, s.shakeMag * Math.exp(-9 * dt) - 0.15);
     if (s.approachBarkCooldown > 0) s.approachBarkCooldown = Math.max(0, s.approachBarkCooldown - dt);
+    if (s.threatDuckCooldown > 0) s.threatDuckCooldown = Math.max(0, s.threatDuckCooldown - dt);
+    if (s.offscreenAudioCooldown > 0) s.offscreenAudioCooldown = Math.max(0, s.offscreenAudioCooldown - dt);
 
     // Thermal battery drain / slow recharge (consumable thermal_battery slows drain by 40%)
     if (!s.isPractice && !s.isBird && s.thermalGear) {
@@ -1925,6 +1939,18 @@ export class HuntingGameEngine {
 
       if (a.distance < closestDist) closestDist = a.distance;
 
+      // Offscreen stereo bush/twig rustle (35~110m outside current FOV, 4~8s per-animal + channel cooldown)
+      if (!s.isPractice && !s.isBird && !a.charging && !a.spec.airborne && a.pose !== 'idle') {
+        if (a.offscreenAudioCooldown > 0) a.offscreenAudioCooldown = Math.max(0, a.offscreenAudioCooldown - dt);
+        const relAbsYaw = Math.abs(a.yaw - s.aimYaw);
+        const halfFov = this._getFovDeg() * 0.52;
+        if (relAbsYaw > halfFov && a.distance >= 35 && a.distance <= 110 && a.offscreenAudioCooldown <= 0 && s.offscreenAudioCooldown <= 0) {
+          a.offscreenAudioCooldown = randRange(4.5, 8.0);
+          s.offscreenAudioCooldown = 3.5;
+          sound.playBushRustle(a.distance, this._calcPan(a.yaw));
+        }
+      }
+
       // Tier 2/3 hunting dog approach bark warning (no species name spoiler)
       if (!s.isPractice && !s.isBird && s.dogGear && s.dogGear.features.includes('approach_bark') && a.distance < 95 && s.approachBarkCooldown <= 0 && !a.charging) {
         s.approachBarkCooldown = 7.5;
@@ -1954,6 +1980,19 @@ export class HuntingGameEngine {
         if (a.distance < nearest.distance) nearest = a;
       }
       s.nearestPingYaw = nearest.yaw;
+    }
+
+    // Threat silence ducking (<50m close threat or charging) & smooth ambience restoration
+    if (!s.isPractice && !s.isBird) {
+      const threatNow = hasCharging || closestDist <= 50;
+      if (threatNow && !s.threatDuckActive && s.threatDuckCooldown <= 0) {
+        s.threatDuckActive = true;
+        s.threatDuckCooldown = 6.0;
+        sound.duckAmbienceForThreat(0.6);
+      } else if (!threatNow && s.threatDuckActive && closestDist > 58) {
+        s.threatDuckActive = false;
+        sound.restoreAmbienceFromThreat();
+      }
     }
 
     // Proximity / charge heartbeat tension sound
@@ -2503,12 +2542,24 @@ export class HuntingGameEngine {
     } else {
       // Standard Night or Practice
       this._renderSceneLayer(ctx, false, 0);
-      if (!s.isPractice) {
-        const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.18, W / 2, H / 2, W * 0.78);
+      if (!s.isPractice && !s.isBird) {
+        // Deeper night peripheral vignette for suspenseful night-adaptation atmosphere
+        const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.16, W / 2, H / 2, W * 0.76);
         vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vig.addColorStop(1, 'rgba(0, 4, 9, 0.74)');
+        vig.addColorStop(1, 'rgba(0, 3, 7, 0.84)');
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, W, H);
+
+        // 0.25s post-muzzle-flash afterglow / dark-adaptation fade
+        if (s.muzzleAfterglow > 0.005) {
+          const agRatio = clamp(s.muzzleAfterglow / 0.25, 0, 1);
+          const agGrad = ctx.createRadialGradient(W / 2, H * 0.62, W * 0.08, W / 2, H * 0.62, W * 0.85);
+          agGrad.addColorStop(0, `rgba(255, 195, 110, ${agRatio * 0.14})`);
+          agGrad.addColorStop(0.55, `rgba(18, 12, 8, ${agRatio * 0.26})`);
+          agGrad.addColorStop(1, `rgba(0, 2, 5, ${agRatio * 0.42})`);
+          ctx.fillStyle = agGrad;
+          ctx.fillRect(0, 0, W, H);
+        }
       }
     }
 
@@ -3050,6 +3101,48 @@ export class HuntingGameEngine {
     }
 
     ctx.restore();
+
+    // Eerie nocturnal Eyeshine reflection (Thermal OFF + Night + 40~130m, synced with groundAnchor & head — zero permit/species labels)
+    const s = this.session;
+    if (!thermal && s && !s.isPractice && !s.isBird && !a.charging && a.distance >= 40 && a.distance <= 130) {
+      const headOffMap = {
+        boar: { hx: 23, hy: 1 },
+        water_deer: { hx: 20, hy: -12 },
+        deer: { hx: 27, hy: -27 },
+        raccoon_dog: { hx: 17, hy: -2 },
+        leopard_cat: { hx: 16, hy: -3 },
+        badger: { hx: 19, hy: 3 }
+      };
+      const ho = headOffMap[a.speciesId];
+      if (ho) {
+        const dirSign = a.dir < 0 ? -1 : 1;
+        const eyeBaseX = x + dirSign * ho.hx * sc * depthRatio;
+        const eyeBaseY = y + bounceY + ho.hy * sc + headNod;
+        const eyeSep = Math.max(2.2, 2.8 * sc);
+        const flicker = 0.65 + 0.35 * Math.sin(s.elapsed * 3.4 + a.phase);
+        const eyeColors = {
+          boar: '#ffae42',
+          water_deer: '#d6ff7a',
+          deer: '#ffe07a',
+          raccoon_dog: '#c9ff78',
+          leopard_cat: '#ffe57f',
+          badger: '#ffd26a'
+        };
+        const eyeCol = eyeColors[a.speciesId] || '#ffe07a';
+        const eyeR = clamp(1.35 * sc, 1.0, 2.1);
+
+        ctx.save();
+        ctx.globalAlpha = clamp(flicker * (1 - (a.distance - 40) / 130), 0.28, 0.92);
+        ctx.shadowColor = eyeCol;
+        ctx.shadowBlur = 7;
+        ctx.fillStyle = eyeCol;
+        ctx.beginPath();
+        ctx.arc(eyeBaseX - eyeSep * 0.5, eyeBaseY, eyeR, 0, Math.PI * 2);
+        ctx.arc(eyeBaseX + eyeSep * 0.5, eyeBaseY, eyeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
     // Tier 3 Thermal: high-contrast silhouette ring & distance tag centered directly on visual body anchor (x, y + bounceY)
     const anchorY = y + bounceY;

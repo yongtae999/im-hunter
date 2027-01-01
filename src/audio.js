@@ -24,6 +24,9 @@ class SoundEngine {
     this._ambienceNodes = [];
     this._ambienceDroneGain = null;
     this._ambienceInterval = null;
+    this._threatDucked = false;
+    this._threatSubNodes = [];
+    this._threatSubGain = null;
     this._introNodes = [];
     this._introGain = null;
     this._introPlaying = false;
@@ -204,11 +207,83 @@ class SoundEngine {
 
   _syncBusGains() {
     if (!this.ctx || !this.sfxBus || !this.bgmBus) return;
-    const now = this.ctx.currentTime;
-    const sfxVal = this.sfxMuted ? 0 : this.sfxVolume * 1.25;
-    const bgmVal = this.bgmMuted ? 0 : this.bgmVolume * 0.55;
-    this.sfxBus.gain.setTargetAtTime(sfxVal, now, 0.03);
-    this.bgmBus.gain.setTargetAtTime(bgmVal, now, 0.06);
+    try {
+      const now = this.ctx.currentTime;
+      const sfxVal = this.sfxMuted ? 0 : this.sfxVolume * 1.25;
+      const baseBgm = this.bgmMuted ? 0 : this.bgmVolume * 0.55;
+      const bgmVal = this._threatDucked ? baseBgm * 0.08 : baseBgm;
+      this.sfxBus.gain.setTargetAtTime(sfxVal, now, 0.03);
+      this.bgmBus.gain.setTargetAtTime(bgmVal, now, 0.06);
+    } catch {}
+  }
+
+  // Momentary 0.4~0.8s eerie silence ducking right before boar charge or <50m threat, followed by sub-bass tension drone
+  duckAmbienceForThreat(duckSec = 0.6) {
+    try {
+      const ctx = this._ensureContext();
+      if (!ctx || !this.bgmBus || !this.sfxBus) return;
+      const now = ctx.currentTime;
+      const hold = Math.max(0.4, Math.min(0.8, duckSec));
+      this._threatDucked = true;
+
+      if (!this.bgmMuted && this.bgmVolume > 0.01) {
+        this.bgmBus.gain.cancelScheduledValues(now);
+        this.bgmBus.gain.setValueAtTime(Math.max(0.001, this.bgmBus.gain.value), now);
+        this.bgmBus.gain.exponentialRampToValueAtTime(0.008, now + 0.08);
+        this.bgmBus.gain.setValueAtTime(0.008, now + hold);
+      }
+
+      // Start low sub-bass tension drone after the brief silence beat
+      if (!this.sfxMuted && this.sfxVolume > 0.01 && this._threatSubNodes.length === 0) {
+        const subGain = ctx.createGain();
+        subGain.gain.setValueAtTime(0.0001, now);
+        subGain.gain.setValueAtTime(0.0001, now + hold * 0.72);
+        subGain.gain.linearRampToValueAtTime(0.22, now + hold + 0.25);
+        subGain.connect(this.sfxBus);
+        this._threatSubGain = subGain;
+
+        [42, 63].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          g.gain.setValueAtTime(idx === 0 ? 0.8 : 0.28, now);
+          osc.connect(g).connect(subGain);
+          osc.start(now + hold * 0.68);
+          this._threatSubNodes.push(osc);
+        });
+      }
+    } catch {
+      // Safe fallback for restricted Safari AudioContext states
+    }
+  }
+
+  restoreAmbienceFromThreat() {
+    if (!this._threatDucked && this._threatSubNodes.length === 0) return;
+    this._threatDucked = false;
+    try {
+      if (this.ctx && this.bgmBus) {
+        const now = this.ctx.currentTime;
+        const target = this.bgmMuted ? 0 : this.bgmVolume * 0.55;
+        this.bgmBus.gain.cancelScheduledValues(now);
+        this.bgmBus.gain.setTargetAtTime(target, now, 0.35);
+      }
+      if (this.ctx && this._threatSubGain) {
+        const now = this.ctx.currentTime;
+        this._threatSubGain.gain.cancelScheduledValues(now);
+        this._threatSubGain.gain.setValueAtTime(Math.max(0.001, this._threatSubGain.gain.value), now);
+        this._threatSubGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+      }
+      const nodes = this._threatSubNodes;
+      this._threatSubNodes = [];
+      this._threatSubGain = null;
+      setTimeout(() => {
+        nodes.forEach((n) => {
+          try { n.stop(); } catch {}
+          try { n.disconnect(); } catch {}
+        });
+      }, 360);
+    } catch {}
   }
 
   _initGraph(ctx) {
@@ -840,6 +915,7 @@ class SoundEngine {
   }
 
   stopAmbience() {
+    this.restoreAmbienceFromThreat();
     if (this._ambienceInterval) {
       clearInterval(this._ambienceInterval);
       this._ambienceInterval = null;
@@ -1312,21 +1388,23 @@ class SoundEngine {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.32)) return;
-    const now = ctx.currentTime;
-    const vol = 0.14 + intensity * 0.22;
+    try {
+      const now = ctx.currentTime;
+      const vol = 0.16 + intensity * 0.24;
 
-    [0, 0.16].forEach((offset, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(idx === 0 ? 74 : 58, now + offset);
-      osc.frequency.exponentialRampToValueAtTime(30, now + offset + 0.11);
-      gain.gain.setValueAtTime(idx === 0 ? vol : vol * 0.72, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
-      osc.connect(gain).connect(this.sfxBus);
-      osc.start(now + offset);
-      osc.stop(now + offset + 0.13);
-    });
+      [0, 0.16].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(idx === 0 ? 72 : 54, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.12);
+        gain.gain.setValueAtTime(idx === 0 ? vol : vol * 0.75, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+        osc.connect(gain).connect(this.sfxBus);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.14);
+      });
+    } catch {}
   }
 
   playChargeWarning(pan = 0) {

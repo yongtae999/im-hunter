@@ -3,7 +3,7 @@ import { QuizController } from './quiz.js';
 import { ShopController } from './shop.js';
 import { HuntingGameEngine } from './gameEngine.js';
 import { sound } from './audio.js';
-import { getHunterAvatarSvg } from './art.js';
+import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js';
 
 class App {
   constructor() {
@@ -140,17 +140,17 @@ class App {
     // 3-Step 30s Onboarding Tutorial
     const steps = [
       {
-        icon: '🕹️',
+        icon: getUiIconSvg('lobby', 26),
         title: '1. 조준 & 조그셔틀 조작',
         text: '화면을 드래그해 조준하고, 좌측 하단 조그셔틀(▲/▼ 전진·후퇴, ◀/▶ 좌우 회전)로 거리를 조절하세요. 접근할수록 명중률이 오르지만 도주·돌진 위험도 함께 높아집니다.'
       },
       {
-        icon: '🌙☀️',
+        icon: getUiIconSvg('moon', 24) + ' ' + getUiIconSvg('sun', 24),
         title: '2. 야간 본게임 vs 주간 조류 모드',
         text: '야간 본게임은 5개 산악 구역에서 열화상·수렵견으로 유해조수(멧돼지·고라니)에 대응합니다. 주간 조류 모드에서는 기본 공기총(무료 납탄)으로 까치·수꿩의 착지·이륙 타이밍을 노려보세요.'
       },
       {
-        icon: '🦌⚖️',
+        icon: getUiIconSvg('briefing', 26),
         title: '3. 외형 식별 & 정산 규칙',
         text: '인게임에는 허가/비허가 라벨이 표시되지 않습니다. 큰 가지뿔·흰 엉덩이의 사슴, 너구리, 삵 등 비허가 포획 시 벌금 -1,000,000원! (피격 상한 -100,000원, 0원 하한선 보호, 출동비 +20,000원)'
       }
@@ -229,8 +229,12 @@ class App {
       this.navigate('profile');
     });
 
-    // Settings modal (SFX / BGM / Double-tap fire)
+    // Settings modal + In-Game One-Tap Mute & Quick Audio Popover (SFX / AMB)
     const settingsModal = document.getElementById('modal-settings');
+    const hudAudioPopover = document.getElementById('hud-audio-popover');
+    const btnGameMute = document.getElementById('btn-game-mute');
+    const btnGameAudioPanel = document.getElementById('btn-game-audio-panel');
+
     const syncSettingsUI = () => {
       const st = this.state.settings;
       document.getElementById('slider-sfx-vol').value = st.sfxVolume;
@@ -240,7 +244,98 @@ class App {
       document.getElementById('val-bgm-vol').textContent = st.bgmMuted ? '음소거' : `${st.bgmVolume}%`;
       document.getElementById('btn-bgm-mute').textContent = st.bgmMuted ? '해제' : '음소거';
       document.getElementById('chk-double-tap-fire').checked = Boolean(st.doubleTapFire);
+
+      // Sync In-Game Quick Audio Popover & One-Tap Mute Button
+      const allMuted = Boolean(st.sfxMuted && st.bgmMuted);
+      if (btnGameMute) {
+        btnGameMute.classList.toggle('muted', allMuted);
+        btnGameMute.innerHTML = getUiIconSvg(allMuted ? 'speaker_off' : 'speaker', 14);
+        btnGameMute.title = allMuted ? '음소거 해제' : '원탭 음소거';
+      }
+      const hudSfxSlider = document.getElementById('hud-slider-sfx');
+      const hudAmbSlider = document.getElementById('hud-slider-amb');
+      const hudSfxVal = document.getElementById('hud-sfx-val');
+      const hudAmbVal = document.getElementById('hud-amb-val');
+      const hudSfxMute = document.getElementById('btn-hud-sfx-mute');
+      const hudAmbMute = document.getElementById('btn-hud-amb-mute');
+      if (hudSfxSlider) hudSfxSlider.value = st.sfxVolume;
+      if (hudAmbSlider) hudAmbSlider.value = st.bgmVolume;
+      if (hudSfxVal) hudSfxVal.textContent = st.sfxMuted ? 'MUTE' : `${st.sfxVolume}%`;
+      if (hudAmbVal) hudAmbVal.textContent = st.bgmMuted ? 'MUTE' : `${st.bgmVolume}%`;
+      if (hudSfxMute) {
+        hudSfxMute.textContent = st.sfxMuted ? 'OFF' : 'ON';
+        hudSfxMute.classList.toggle('is-muted', st.sfxMuted);
+      }
+      if (hudAmbMute) {
+        hudAmbMute.textContent = st.bgmMuted ? 'OFF' : 'ON';
+        hudAmbMute.classList.toggle('is-muted', st.bgmMuted);
+      }
     };
+    this._syncAudioUI = syncSettingsUI;
+    syncSettingsUI();
+
+    const stopEvt = (e) => e.stopPropagation();
+    hudAudioPopover?.addEventListener('pointerdown', stopEvt);
+    hudAudioPopover?.addEventListener('click', stopEvt);
+
+    btnGameMute?.addEventListener('pointerdown', stopEvt);
+    btnGameMute?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const st = this.state.settings;
+      const nextMute = !(st.sfxMuted && st.bgmMuted);
+      st.sfxMuted = nextMute;
+      st.bgmMuted = nextMute;
+      sound.applySettings(st);
+      this.state.saveSettings();
+      syncSettingsUI();
+      if (!nextMute) sound.playClick();
+    });
+
+    btnGameAudioPanel?.addEventListener('pointerdown', stopEvt);
+    btnGameAudioPanel?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.playClick();
+      const willShow = hudAudioPopover.classList.contains('hidden');
+      hudAudioPopover.classList.toggle('hidden', !willShow);
+      btnGameAudioPanel.classList.toggle('active', willShow);
+      if (willShow) syncSettingsUI();
+    });
+
+    document.getElementById('btn-hud-audio-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.playClick();
+      hudAudioPopover.classList.add('hidden');
+      btnGameAudioPanel?.classList.remove('active');
+    });
+
+    document.getElementById('hud-slider-sfx')?.addEventListener('input', (e) => {
+      this.state.settings.sfxVolume = Number(e.target.value);
+      this.state.settings.sfxMuted = false;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('btn-hud-sfx-mute')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.state.settings.sfxMuted = !this.state.settings.sfxMuted;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('hud-slider-amb')?.addEventListener('input', (e) => {
+      this.state.settings.bgmVolume = Number(e.target.value);
+      this.state.settings.bgmMuted = false;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
+    document.getElementById('btn-hud-amb-mute')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.state.settings.bgmMuted = !this.state.settings.bgmMuted;
+      sound.applySettings(this.state.settings);
+      this.state.saveSettings();
+      syncSettingsUI();
+    });
     const openSettings = () => {
       sound.playClick();
       syncSettingsUI();
@@ -496,6 +591,13 @@ class App {
       btn.classList.toggle('active', btn.dataset.screen === screenName);
     });
 
+    if (screenName !== 'game') {
+      document.getElementById('hud-audio-popover')?.classList.add('hidden');
+      document.getElementById('btn-game-audio-panel')?.classList.remove('active');
+    } else if (this._syncAudioUI) {
+      this._syncAudioUI();
+    }
+
     if (screenName === 'shop') {
       this.shop.render();
     } else if (screenName === 'lobby') {
@@ -516,7 +618,7 @@ class App {
 
   _renderTopBar() {
     const ch = this.state.getCharacter();
-    document.getElementById('hud-avatar').textContent = ch.avatar;
+    document.getElementById('hud-avatar').innerHTML = getUiIconSvg(ch.id, 14);
     document.getElementById('hud-player-name').textContent = this.state.data.playerName;
     document.getElementById('hud-cash').textContent = this.state.data.cash.toLocaleString('ko-KR');
 
@@ -527,7 +629,7 @@ class App {
     const rank = this.state.getHunterRank();
     const rankEl = document.getElementById('hud-rank-badge');
     if (rankEl) {
-      rankEl.textContent = `${rank.icon} ${rank.name}`;
+      rankEl.innerHTML = `${getUiIconSvg(rank.id, 11)}<span>${rank.name}</span>`;
       rankEl.className = `rank-pill ${rank.cls}`;
     }
 
@@ -557,14 +659,14 @@ class App {
         <div class="hunter-showcase-body">
           <div class="hunter-showcase-top">
             <strong>${this.state.data.playerName}</strong>
-            <span class="rank-pill ${rank.cls}">${rank.icon} ${rank.name}</span>
+            <span class="rank-pill ${rank.cls}">${getUiIconSvg(rank.id, 11)}<span>${rank.name}</span></span>
           </div>
-          <div class="card-sub">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}%</div>
+          <div class="card-sub mono">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}%</div>
           <div class="loadout-mini-badges">
-            <span class="loadout-mini-pill">🌙 ${weapon.name}</span>
-            <span class="loadout-mini-pill">☀️ ${airRifle ? airRifle.name : '기본 공기총'}</span>
-            <span class="loadout-mini-pill">${thermal ? `${thermal.icon} ${thermal.rangeMeters}m` : '🌙 기본 200m'}</span>
-            <span class="loadout-mini-pill">${dog ? `${dog.icon} ${dog.pingIntervalSec}초` : '📡 12초'}</span>
+            <span class="loadout-mini-pill">${getUiIconSvg('moon', 11)} ${weapon.name}</span>
+            <span class="loadout-mini-pill">${getUiIconSvg('sun', 11)} ${airRifle ? airRifle.name : '기본 공기총'}</span>
+            <span class="loadout-mini-pill">${getUiIconSvg('thermal', 11)} ${thermal ? `${thermal.rangeMeters}m` : '기본 200m'}</span>
+            <span class="loadout-mini-pill">${getUiIconSvg(dog ? 'dog' : 'radar', 11)} ${dog ? `${dog.pingIntervalSec}초` : '12초'}</span>
           </div>
         </div>
       `;
@@ -577,7 +679,7 @@ class App {
       btn.type = 'button';
       btn.className = `char-card ${this.state.data.characterId === ch.id ? 'selected' : ''}`;
       btn.innerHTML = `
-        <span class="char-avatar">${ch.avatar}</span>
+        <span class="char-avatar">${getUiIconSvg(ch.id, 22)}</span>
         <span class="char-name">${ch.name}</span>
         <span class="char-role">${ch.role}</span>
       `;
@@ -675,31 +777,34 @@ class App {
       </div>
       <div class="loadout-item">
         <div class="loadout-label">야간 시야</div>
-        <div class="loadout-val">${thermal ? `${thermal.icon} ${thermal.name} (${thermal.rangeMeters}m)` : '🌙 기본 (200m)'}</div>
+        <div class="loadout-val inline-icon-text">${getUiIconSvg(thermal ? 'thermal' : 'moon', 13)} ${thermal ? `${thermal.name} (${thermal.rangeMeters}m)` : '기본 (200m)'}</div>
       </div>
       <div class="loadout-item">
         <div class="loadout-label">탐지 수렵견</div>
-        <div class="loadout-val">${dog ? `${dog.icon} ${dog.name} (${dog.pingIntervalSec}초)` : '📡 미보유 (12초)'}</div>
+        <div class="loadout-val inline-icon-text">${getUiIconSvg(dog ? 'dog' : 'radar', 13)} ${dog ? `${dog.name} (${dog.pingIntervalSec}초)` : '미보유 (12초)'}</div>
       </div>
     `;
 
     // Main lock banner
     document.getElementById('main-lock-banner').classList.toggle('hidden', this.state.data.licensePassed);
 
-    // 5 Mountain Maps
+    // 5 Mountain Maps (compact ridge silhouette SVG + zone color temperature + 1-line summary)
     const mapList = document.getElementById('map-list');
     mapList.innerHTML = '';
     this.balance.maps.forEach((m) => {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.dataset.theme = m.theme || 'alpine_rock';
       btn.className = `map-card ${this.state.data.selectedMapId === m.id ? 'selected' : ''}`;
       btn.innerHTML = `
-        <div class="map-top">
-          <span class="map-name">${m.name}</span>
-          <span class="map-diff">${m.difficulty} · ${m.durationSec}초</span>
+        ${getZoneRidgeSvg(m.theme)}
+        <div class="map-body">
+          <div class="map-top">
+            <span class="map-name">${m.name}</span>
+            <span class="map-diff mono">${m.difficulty} · ${m.durationSec}s</span>
+          </div>
+          <div class="map-desc">${m.description}</div>
         </div>
-        <div class="map-region">${m.region}</div>
-        <div class="map-desc">${m.description}</div>
       `;
       btn.addEventListener('click', () => {
         sound.playClick();
@@ -718,9 +823,9 @@ class App {
     const speciesGrid = document.getElementById('practice-species-grid');
     speciesGrid.innerHTML = '';
     const speciesMeta = [
-      { id: 'boar', emoji: '🐗', tag: '고체력·저지력' },
-      { id: 'water_deer', emoji: '🦌', tag: '민첩·도주주의' },
-      { id: 'magpie', emoji: '🐦', tag: '소형·고속비행' }
+      { id: 'boar', tag: '고체력·저지력' },
+      { id: 'water_deer', tag: '민첩·도주주의' },
+      { id: 'magpie', tag: '소형·고속비행' }
     ];
     speciesMeta.forEach((sp) => {
       const spec = this.balance.animals[sp.id];
@@ -728,7 +833,7 @@ class App {
       btn.type = 'button';
       btn.className = `species-card ${this.state.data.practiceSpecies === sp.id ? 'selected' : ''}`;
       btn.innerHTML = `
-        <span class="species-emoji">${sp.emoji}</span>
+        <span class="species-emoji">${getUiIconSvg(sp.id, 20)}</span>
         <span class="species-name">${spec.name}</span>
         <span class="species-tag">${sp.tag}</span>
       `;
@@ -912,8 +1017,8 @@ class App {
       const { rankBefore, rankAfter, changed } = report.rankOutcome;
       rankChangeEl.className = `settle-rank-change ${changed > 0 ? 'up' : 'down'}`;
       rankChangeEl.textContent = changed > 0
-        ? `🎉 포수 등급 승급! ${rankBefore.icon} ${rankBefore.name} → ${rankAfter.icon} ${rankAfter.name}`
-        : `⚠️ 포수 등급 하락: ${rankBefore.icon} ${rankBefore.name} → ${rankAfter.icon} ${rankAfter.name}`;
+        ? `포수 등급 승급: ${rankBefore.name} → ${rankAfter.name}`
+        : `포수 등급 하락: ${rankBefore.name} → ${rankAfter.name}`;
     } else {
       rankChangeEl.className = 'settle-rank-change hidden';
     }
@@ -931,8 +1036,8 @@ class App {
     document.getElementById('records-rank-hero').innerHTML = `
       ${getHunterAvatarSvg(rank.id)}
       <div>
-        <div class="records-rank-name">${rank.icon} ${rank.name}</div>
-        <div class="card-sub">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}% · 출동 ${c.sorties}회</div>
+        <div class="records-rank-name inline-icon-text">${getUiIconSvg(rank.id, 16)} ${rank.name}</div>
+        <div class="card-sub mono">총 포획 ${rank.totalCaptures}마리 · 평균 명중률 ${rank.accuracy}% · 출동 ${c.sorties}회</div>
       </div>
     `;
 

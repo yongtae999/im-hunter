@@ -20,6 +20,7 @@ class SoundEngine {
     this.bgmMuted = false;
 
     this._ambienceMode = null;
+    this._ambienceTheme = 'alpine_rock';
     this._ambienceNodes = [];
     this._ambienceDroneGain = null;
     this._ambienceInterval = null;
@@ -91,8 +92,9 @@ class SoundEngine {
         this._unlocked = true;
         if (this._ambienceMode) {
           const pendingMode = this._ambienceMode;
+          const pendingTheme = this._ambienceTheme;
           this._ambienceMode = null;
-          this.startAmbience(pendingMode);
+          this.startAmbience(pendingMode, pendingTheme);
         }
       } catch {
         // Retry on next gesture
@@ -131,7 +133,32 @@ class SoundEngine {
 
   _distAttenuation(distanceMeters = 100) {
     const d = Math.max(20, Math.min(800, distanceMeters));
-    return Math.max(0.24, Math.min(1.0, 1.0 - (d - 40) / 520));
+    return Math.max(0.22, Math.min(1.0, 1.0 - (d - 35) / 500));
+  }
+
+  // Creates a spatial audio destination chain: distance lowpass filter -> distance gain -> StereoPannerNode -> sfxBus
+  _createSpatialChain(ctx, pan = 0, distanceMeters = 100) {
+    const now = ctx.currentTime;
+    const atten = this._distAttenuation(distanceMeters);
+    const clampedPan = Math.max(-0.92, Math.min(0.92, Number.isFinite(pan) ? pan : 0));
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    // Farther sounds lose high-frequency crispness
+    const cutoff = Math.max(650, Math.min(5200, 4400 - (Math.max(20, distanceMeters) - 30) * 8.5));
+    lp.frequency.setValueAtTime(cutoff, now);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(atten, now);
+
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(clampedPan, now);
+      lp.connect(g).connect(panner).connect(this.sfxBus);
+    } else {
+      lp.connect(g).connect(this.sfxBus);
+    }
+    return lp;
   }
 
   _createNoiseBuffer(ctx, durationSec, decayPower = 2.2) {
@@ -144,18 +171,19 @@ class SoundEngine {
     return buffer;
   }
 
-  // --- BGM & Mode Ambience ---
-  startAmbience(mode = 'night') {
-    if (this._ambienceMode === mode && this._ambienceNodes.length > 0) return;
+  // --- BGM & Zone-Specific Ambience ---
+  startAmbience(mode = 'night', zoneTheme = 'alpine_rock') {
+    if (this._ambienceMode === mode && this._ambienceTheme === zoneTheme && this._ambienceNodes.length > 0) return;
     this.stopAmbience();
     this._ambienceMode = mode;
+    this._ambienceTheme = zoneTheme || 'alpine_rock';
 
     if (!this._unlocked && !this.ctx) return; // Will auto-start on first user touch
     const ctx = this._ensureContext();
     if (!ctx || !this.bgmBus) return;
     const now = ctx.currentTime;
 
-    // Continuous filtered wind bed (looped 3s noise buffer)
+    // Continuous filtered wind bed (looped 3s brown/pink noise buffer)
     const windBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const wData = windBuf.getChannelData(0);
     let last = 0;
@@ -171,11 +199,18 @@ class SoundEngine {
 
     const windFilter = ctx.createBiquadFilter();
     windFilter.type = 'bandpass';
-    windFilter.frequency.setValueAtTime(mode === 'night' ? 280 : 480, now);
-    windFilter.Q.setValueAtTime(1.2, now);
+    const windFreqMap = {
+      alpine_rock: 340,
+      valley_crag: 260,
+      highland_ridge: 540,
+      deep_forest: 230,
+      volcanic_oreum: 310
+    };
+    windFilter.frequency.setValueAtTime(mode === 'night' ? (windFreqMap[zoneTheme] || 280) : 480, now);
+    windFilter.Q.setValueAtTime(zoneTheme === 'highland_ridge' ? 1.8 : 1.2, now);
 
     const windGain = ctx.createGain();
-    windGain.gain.setValueAtTime(mode === 'night' ? 0.24 : 0.16, now);
+    windGain.gain.setValueAtTime(mode === 'night' ? (zoneTheme === 'highland_ridge' ? 0.28 : 0.22) : 0.16, now);
 
     windSrc.connect(windFilter).connect(windGain).connect(this.bgmBus);
     windSrc.start(now);
@@ -209,35 +244,112 @@ class SoundEngine {
         const dg = ctx.createGain();
         drone.type = idx === 0 ? 'sine' : 'triangle';
         drone.frequency.setValueAtTime(freq, now);
-        dg.gain.setValueAtTime(idx === 0 ? 0.14 : 0.05, now);
+        dg.gain.setValueAtTime(idx === 0 ? 0.13 : 0.045, now);
         drone.connect(dg).connect(droneBus);
         drone.start(now);
         this._ambienceNodes.push(drone);
       });
 
-      // Periodic night cricket chirps
+      // Zone-specific continuous bed: Chiaksan valley stream water / Taebaeksan silver-grass rustle
+      if (zoneTheme === 'valley_crag') {
+        const streamSrc = ctx.createBufferSource();
+        streamSrc.buffer = this._createNoiseBuffer(ctx, 3.0, 0.05);
+        streamSrc.loop = true;
+        const streamBp = ctx.createBiquadFilter();
+        streamBp.type = 'bandpass';
+        streamBp.frequency.setValueAtTime(1150, now);
+        streamBp.Q.setValueAtTime(0.85, now);
+        const streamGain = ctx.createGain();
+        streamGain.gain.setValueAtTime(0.11, now);
+        streamSrc.connect(streamBp).connect(streamGain).connect(this.bgmBus);
+        streamSrc.start(now);
+        this._ambienceNodes.push(streamSrc);
+      } else if (zoneTheme === 'highland_ridge') {
+        const grassSrc = ctx.createBufferSource();
+        grassSrc.buffer = this._createNoiseBuffer(ctx, 2.5, 0.08);
+        grassSrc.loop = true;
+        const grassBp = ctx.createBiquadFilter();
+        grassBp.type = 'bandpass';
+        grassBp.frequency.setValueAtTime(2200, now);
+        grassBp.Q.setValueAtTime(1.6, now);
+        const grassGain = ctx.createGain();
+        grassGain.gain.setValueAtTime(0.065, now);
+        grassSrc.connect(grassBp).connect(grassGain).connect(this.bgmBus);
+        grassSrc.start(now);
+        this._ambienceNodes.push(grassSrc);
+      }
+
+      // Zone-specific periodic ambient events (crickets, distant owl, ridge gust, volcanic rumble)
       this._ambienceInterval = setInterval(() => {
         if (this.bgmMuted || this.bgmVolume <= 0.01 || !this.ctx || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
-        [0, 0.09, 0.18].forEach((off) => {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(4100 + Math.random() * 260, t + off);
-          g.gain.setValueAtTime(0.025, t + off);
-          g.gain.exponentialRampToValueAtTime(0.0005, t + off + 0.055);
-          osc.connect(g).connect(this.bgmBus);
-          osc.start(t + off);
-          osc.stop(t + off + 0.06);
-        });
-      }, 3600);
+        if (zoneTheme === 'deep_forest') {
+          // Jirisan: dense night crickets + periodic distant owl hoot
+          if (Math.random() < 0.36) {
+            // Distant owl "hoo-hooo"
+            [0, 0.36].forEach((off, idx) => {
+              const owl = this.ctx.createOscillator();
+              const og = this.ctx.createGain();
+              owl.type = 'sine';
+              owl.frequency.setValueAtTime(idx === 0 ? 410 : 350, t + off);
+              owl.frequency.exponentialRampToValueAtTime(idx === 0 ? 375 : 310, t + off + (idx === 0 ? 0.22 : 0.45));
+              og.gain.setValueAtTime(0.001, t + off);
+              og.gain.linearRampToValueAtTime(0.055, t + off + 0.05);
+              og.gain.exponentialRampToValueAtTime(0.0008, t + off + (idx === 0 ? 0.24 : 0.48));
+              owl.connect(og).connect(this.bgmBus);
+              owl.start(t + off);
+              owl.stop(t + off + 0.52);
+            });
+          } else {
+            [0, 0.08, 0.16, 0.24].forEach((off) => {
+              const osc = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(4250 + Math.random() * 240, t + off);
+              g.gain.setValueAtTime(0.032, t + off);
+              g.gain.exponentialRampToValueAtTime(0.0005, t + off + 0.05);
+              osc.connect(g).connect(this.bgmBus);
+              osc.start(t + off);
+              osc.stop(t + off + 0.055);
+            });
+          }
+        } else if (zoneTheme === 'alpine_rock' || zoneTheme === 'volcanic_oreum') {
+          // High ridge sweeping wind gust
+          const gust = this.ctx.createBufferSource();
+          gust.buffer = this._createNoiseBuffer(this.ctx, 1.4, 0.65);
+          const gbp = this.ctx.createBiquadFilter();
+          gbp.type = 'bandpass';
+          gbp.frequency.setValueAtTime(zoneTheme === 'alpine_rock' ? 520 : 340, t);
+          gbp.frequency.exponentialRampToValueAtTime(zoneTheme === 'alpine_rock' ? 240 : 180, t + 1.3);
+          gbp.Q.setValueAtTime(2.4, t);
+          const gg = this.ctx.createGain();
+          gg.gain.setValueAtTime(0.001, t);
+          gg.gain.linearRampToValueAtTime(0.1, t + 0.45);
+          gg.gain.exponentialRampToValueAtTime(0.001, t + 1.38);
+          gust.connect(gbp).connect(gg).connect(this.bgmBus);
+          gust.start(t);
+        } else {
+          // Standard night crickets
+          [0, 0.09, 0.18].forEach((off) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(4100 + Math.random() * 260, t + off);
+            g.gain.setValueAtTime(0.024, t + off);
+            g.gain.exponentialRampToValueAtTime(0.0005, t + off + 0.055);
+            osc.connect(g).connect(this.bgmBus);
+            osc.start(t + off);
+            osc.stop(t + off + 0.06);
+          });
+        }
+      }, 3400);
     } else if (mode === 'day') {
-      // Light daytime warm pad + periodic distant bird chirps
+      // Light daytime warm pad + periodic varied bird chirps
       const pad = ctx.createOscillator();
       const pg = ctx.createGain();
       pad.type = 'sine';
       pad.frequency.setValueAtTime(196, now);
-      pg.gain.setValueAtTime(0.05, now);
+      pg.gain.setValueAtTime(0.045, now);
       pad.connect(pg).connect(this.bgmBus);
       pad.start(now);
       this._ambienceNodes.push(pad);
@@ -245,20 +357,21 @@ class SoundEngine {
       this._ambienceInterval = setInterval(() => {
         if (this.bgmMuted || this.bgmVolume <= 0.01 || !this.ctx || this.ctx.state !== 'running') return;
         const t = this.ctx.currentTime;
-        const baseF = 2400 + Math.random() * 900;
-        [0, 0.14].forEach((off, idx) => {
+        const baseF = 2400 + Math.random() * 1000;
+        [0, 0.13, 0.27].forEach((off, idx) => {
+          if (idx === 2 && Math.random() < 0.45) return;
           const osc = this.ctx.createOscillator();
           const g = this.ctx.createGain();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(baseF, t + off);
-          osc.frequency.exponentialRampToValueAtTime(baseF * (idx === 0 ? 1.28 : 0.85), t + off + 0.09);
+          osc.frequency.exponentialRampToValueAtTime(baseF * (idx % 2 === 0 ? 1.28 : 0.84), t + off + 0.085);
           g.gain.setValueAtTime(0.04, t + off);
-          g.gain.exponentialRampToValueAtTime(0.0008, t + off + 0.1);
+          g.gain.exponentialRampToValueAtTime(0.0008, t + off + 0.095);
           osc.connect(g).connect(this.bgmBus);
           osc.start(t + off);
-          osc.stop(t + off + 0.11);
+          osc.stop(t + off + 0.105);
         });
-      }, 2800);
+      }, 2600);
     }
   }
 
@@ -506,24 +619,24 @@ class SoundEngine {
     this._ambienceMode = null;
   }
 
-  // Soft distance-attenuated footstep rhythm during pre-spawn ambush cue
-  playFootstepRhythm(distanceMeters = 120) {
+  // Soft stereo-panned distance-attenuated footstep rhythm during pre-spawn ambush cue
+  playFootstepRhythm(distanceMeters = 120, pan = 0) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.55)) return;
     const now = ctx.currentTime;
-    const atten = this._distAttenuation(distanceMeters);
+    const dest = this._createSpatialChain(ctx, pan, distanceMeters);
 
     [0, 0.22, 0.44].forEach((offset) => {
       const src = ctx.createBufferSource();
       src.buffer = this._createNoiseBuffer(ctx, 0.09, 2.4);
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(420, now + offset);
+      lp.frequency.setValueAtTime(520, now + offset);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.16 * atten, now + offset);
+      g.gain.setValueAtTime(0.19, now + offset);
       g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
-      src.connect(lp).connect(g).connect(this.sfxBus);
+      src.connect(lp).connect(g).connect(dest);
       src.start(now + offset);
     });
   }
@@ -713,17 +826,18 @@ class SoundEngine {
     osc.stop(now + 0.04);
   }
 
-  playReload(durationSec = 1.6) {
+  playReload(durationSec = 1.6, isAir = false) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(durationSec)) return;
     const now = ctx.currentTime;
     const d = Math.max(0.8, durationSec);
 
+    // Mechanical clack-lock (철컥-착)
     const stages = [
-      { t: 0.04, f1: 360, f2: 170, dur: 0.06, type: 'sawtooth', vol: 0.12 },
-      { t: d * 0.45, f1: 240, f2: 520, dur: 0.08, type: 'triangle', vol: 0.16 },
-      { t: d * 0.82, f1: 680, f2: 980, dur: 0.07, type: 'sawtooth', vol: 0.15 }
+      { t: 0.04, f1: 380, f2: 170, dur: 0.06, type: 'sawtooth', vol: 0.14 },
+      { t: d * 0.45, f1: 250, f2: 540, dur: 0.08, type: 'triangle', vol: 0.18 },
+      { t: d * 0.82, f1: 720, f2: 1080, dur: 0.075, type: 'sawtooth', vol: 0.17 }
     ];
 
     stages.forEach((st) => {
@@ -738,6 +852,22 @@ class SoundEngine {
       osc.start(now + st.t);
       osc.stop(now + st.t + st.dur + 0.03);
     });
+
+    // Metallic shell casing drop clinks on ground for shotguns (탄피 낙하음)
+    if (!isAir) {
+      [0.24, 0.37, 0.47].forEach((offset, idx) => {
+        const clink = ctx.createOscillator();
+        const cg = ctx.createGain();
+        clink.type = 'sine';
+        clink.frequency.setValueAtTime(3400 - idx * 320, now + offset);
+        clink.frequency.exponentialRampToValueAtTime(2100 - idx * 200, now + offset + 0.06);
+        cg.gain.setValueAtTime(0.055 / (idx + 1), now + offset);
+        cg.gain.exponentialRampToValueAtTime(0.0008, now + offset + 0.065);
+        clink.connect(cg).connect(this.sfxBus);
+        clink.start(now + offset);
+        clink.stop(now + offset + 0.07);
+      });
+    }
   }
 
   playHit(killed = false, distanceMeters = 100) {
@@ -770,36 +900,67 @@ class SoundEngine {
     osc.stop(now + 0.19);
   }
 
-  playBushRustle(distanceMeters = 90) {
+  playBushRustle(distanceMeters = 90, pan = 0) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
-    if (!ctx || !this._reserveVoice(0.32)) return;
+    if (!ctx || !this._reserveVoice(0.35)) return;
     const now = ctx.currentTime;
-    const atten = this._distAttenuation(distanceMeters);
+    const dest = this._createSpatialChain(ctx, pan, distanceMeters);
 
     const src = ctx.createBufferSource();
     src.buffer = this._createNoiseBuffer(ctx, 0.28, 1.3);
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1450, now);
-    bp.frequency.exponentialRampToValueAtTime(720, now + 0.26);
+    bp.frequency.setValueAtTime(1550, now);
+    bp.frequency.exponentialRampToValueAtTime(760, now + 0.26);
     bp.Q.setValueAtTime(1.4, now);
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.2 * atten, now + 0.06);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.06);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
-    src.connect(bp).connect(g).connect(this.sfxBus);
+    src.connect(bp).connect(g).connect(dest);
     src.start(now);
+
+    // Crisp twig snap (나뭇가지 꺾임) for clear stereo direction clue
+    if (Math.random() < 0.7) {
+      const snap = ctx.createBufferSource();
+      snap.buffer = this._createNoiseBuffer(ctx, 0.055, 3.2);
+      const sbp = ctx.createBiquadFilter();
+      sbp.type = 'bandpass';
+      sbp.frequency.setValueAtTime(2400 + Math.random() * 500, now + 0.09);
+      sbp.Q.setValueAtTime(2.6, now + 0.09);
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.22, now + 0.09);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
+      snap.connect(sbp).connect(sg).connect(dest);
+      snap.start(now + 0.09);
+    }
   }
 
+  // Protected species misfire: radio squelch static cut-off (무전기 끊김) + harsh dual warning
   playProtectedAlert() {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
-    if (!ctx || !this._reserveVoice(0.6, true)) return;
+    if (!ctx || !this._reserveVoice(0.75, true)) return;
     const now = ctx.currentTime;
-    [0, 0.2].forEach((offset) => {
+
+    // Radio static squelch burst + cut-off click
+    const radio = ctx.createBufferSource();
+    radio.buffer = this._createNoiseBuffer(ctx, 0.24, 0.45);
+    const rbp = ctx.createBiquadFilter();
+    rbp.type = 'bandpass';
+    rbp.frequency.setValueAtTime(2100, now);
+    rbp.Q.setValueAtTime(2.2, now);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.24, now);
+    rg.gain.setValueAtTime(0.24, now + 0.16);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    radio.connect(rbp).connect(rg).connect(this.sfxBus);
+    radio.start(now);
+
+    [0.18, 0.39].forEach((offset) => {
       [310, 440].forEach((freq) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
@@ -815,38 +976,68 @@ class SoundEngine {
     });
   }
 
-  playPing(dogTier = 0) {
+  playPing(dogTier = 0, pan = 0, distanceMeters = 120) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.2)) return;
     const now = ctx.currentTime;
+    const dest = this._createSpatialChain(ctx, pan, distanceMeters);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(dogTier > 0 ? 1140 + dogTier * 120 : 880, now);
     osc.frequency.exponentialRampToValueAtTime(dogTier > 0 ? 1480 : 740, now + 0.12);
-    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain).connect(this.sfxBus);
+    osc.connect(gain).connect(dest);
     osc.start(now);
     osc.stop(now + 0.19);
   }
 
-  playDogBark(urgent = false) {
+  // Hunting dog sniff + low growl -> directional bark
+  playDogBark(urgent = false, pan = 0, distanceMeters = 90) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
-    if (!ctx || !this._reserveVoice(0.45)) return;
+    if (!ctx || !this._reserveVoice(0.65)) return;
     const now = ctx.currentTime;
-    const barks = urgent ? [0, 0.16, 0.32] : [0, 0.19];
+    const dest = this._createSpatialChain(ctx, pan, distanceMeters);
+
+    // Lead-in sniff + low growl (킁킁·으르렁)
+    [0, 0.09].forEach((snOff) => {
+      const sniff = ctx.createBufferSource();
+      sniff.buffer = this._createNoiseBuffer(ctx, 0.06, 1.8);
+      const sbp = ctx.createBiquadFilter();
+      sbp.type = 'bandpass';
+      sbp.frequency.setValueAtTime(1650, now + snOff);
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.11, now + snOff);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + snOff + 0.058);
+      sniff.connect(sbp).connect(sg).connect(dest);
+      sniff.start(now + snOff);
+    });
+
+    const growl = ctx.createOscillator();
+    const gg = ctx.createGain();
+    growl.type = 'sawtooth';
+    growl.frequency.setValueAtTime(112, now + 0.14);
+    growl.frequency.linearRampToValueAtTime(92, now + 0.3);
+    gg.gain.setValueAtTime(0.11, now + 0.14);
+    gg.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+    growl.connect(gg).connect(dest);
+    growl.start(now + 0.14);
+    growl.stop(now + 0.32);
+
+    // Directional sharp barks (방향성 멍)
+    const barks = urgent ? [0.28, 0.43, 0.58] : [0.28, 0.46];
     barks.forEach((offset) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(urgent ? 520 : 410, now + offset);
-      osc.frequency.exponentialRampToValueAtTime(190, now + offset + 0.11);
-      gain.gain.setValueAtTime(urgent ? 0.18 : 0.14, now + offset);
+      osc.frequency.setValueAtTime(urgent ? 520 : 415, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(185, now + offset + 0.11);
+      gain.gain.setValueAtTime(urgent ? 0.2 : 0.15, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
-      osc.connect(gain).connect(this.sfxBus);
+      osc.connect(gain).connect(dest);
       osc.start(now + offset);
       osc.stop(now + offset + 0.13);
     });
@@ -857,7 +1048,7 @@ class SoundEngine {
     const ctx = this._ensureContext();
     if (!ctx || !this._reserveVoice(0.32)) return;
     const now = ctx.currentTime;
-    const vol = 0.14 + intensity * 0.2;
+    const vol = 0.14 + intensity * 0.22;
 
     [0, 0.16].forEach((offset, idx) => {
       const osc = ctx.createOscillator();
@@ -873,22 +1064,72 @@ class SoundEngine {
     });
   }
 
-  playChargeWarning() {
+  playChargeWarning(pan = 0) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
-    if (!ctx || !this._reserveVoice(0.45, true)) return;
+    if (!ctx || !this._reserveVoice(0.65, true)) return;
     const now = ctx.currentTime;
+    const dest = this._createSpatialChain(ctx, pan, 45);
+
+    // Boar snort / heavy panting + accelerating hoofbeats
     [0, 0.22].forEach((offset) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(140, now + offset);
-      osc.frequency.linearRampToValueAtTime(260, now + offset + 0.15);
-      gain.gain.setValueAtTime(0.22, now + offset);
+      osc.frequency.setValueAtTime(132, now + offset);
+      osc.frequency.linearRampToValueAtTime(248, now + offset + 0.15);
+      gain.gain.setValueAtTime(0.24, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.19);
-      osc.connect(gain).connect(this.sfxBus);
+      osc.connect(gain).connect(dest);
       osc.start(now + offset);
       osc.stop(now + offset + 0.2);
+
+      // Rough boar panting breath
+      const pant = ctx.createBufferSource();
+      pant.buffer = this._createNoiseBuffer(ctx, 0.14, 1.2);
+      const pbp = ctx.createBiquadFilter();
+      pbp.type = 'bandpass';
+      pbp.frequency.setValueAtTime(580, now + offset + 0.05);
+      const pg = ctx.createGain();
+      pg.gain.setValueAtTime(0.2, now + offset + 0.05);
+      pg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.19);
+      pant.connect(pbp).connect(pg).connect(dest);
+      pant.start(now + offset + 0.05);
+    });
+
+    // Rapid heavy charging hoofbeats
+    [0.08, 0.21, 0.34, 0.46, 0.56].forEach((tOff) => {
+      const hoof = ctx.createOscillator();
+      const hg = ctx.createGain();
+      hoof.type = 'sine';
+      hoof.frequency.setValueAtTime(108, now + tOff);
+      hoof.frequency.exponentialRampToValueAtTime(36, now + tOff + 0.07);
+      hg.gain.setValueAtTime(0.22, now + tOff);
+      hg.gain.exponentialRampToValueAtTime(0.001, now + tOff + 0.08);
+      hoof.connect(hg).connect(dest);
+      hoof.start(now + tOff);
+      hoof.stop(now + tOff + 0.085);
+    });
+  }
+
+  // Mechanical optic magnification dial click (배율 다이얼 클릭)
+  playScopeDial(zoomed = true) {
+    if (!this._canPlaySfx()) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._reserveVoice(0.1)) return;
+    const now = ctx.currentTime;
+    [0, 0.035].forEach((off, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      const base = zoomed ? 1280 : 960;
+      osc.frequency.setValueAtTime(base + idx * 360, now + off);
+      osc.frequency.exponentialRampToValueAtTime(420, now + off + 0.025);
+      g.gain.setValueAtTime(idx === 0 ? 0.11 : 0.08, now + off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.028);
+      osc.connect(g).connect(this.sfxBus);
+      osc.start(now + off);
+      osc.stop(now + off + 0.032);
     });
   }
 
@@ -920,21 +1161,35 @@ class SoundEngine {
     osc.stop(now + 0.31);
   }
 
+  // FLIR thermal boot-up capacitor whine + micro-static hiss / power-down relay click
   playThermalToggle(enabled) {
     if (!this._canPlaySfx()) return;
     const ctx = this._ensureContext();
-    if (!ctx || !this._reserveVoice(0.18)) return;
+    if (!ctx || !this._reserveVoice(0.24)) return;
     const now = ctx.currentTime;
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(enabled ? 360 : 720, now);
-    osc.frequency.exponentialRampToValueAtTime(enabled ? 860 : 280, now + 0.14);
-    gain.gain.setValueAtTime(0.13, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.frequency.setValueAtTime(enabled ? 320 : 880, now);
+    osc.frequency.exponentialRampToValueAtTime(enabled ? 1120 : 240, now + 0.17);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(gain).connect(this.sfxBus);
     osc.start(now);
-    osc.stop(now + 0.16);
+    osc.stop(now + 0.19);
+
+    // Subtle FLIR sensor static noise burst
+    const staticNoise = ctx.createBufferSource();
+    staticNoise.buffer = this._createNoiseBuffer(ctx, 0.14, 1.5);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2400, now);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(enabled ? 0.09 : 0.05, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    staticNoise.connect(hp).connect(ng).connect(this.sfxBus);
+    staticNoise.start(now);
   }
 }
 

@@ -602,13 +602,13 @@ export class GameState {
     // 1) 똥포수: 초기 시작 / 명중률 30% 미만 / 비허가 포획 다수
     let rank;
     if (totalCaptures >= 50 && accuracy >= 70 && c.totalProfit >= 3000000) {
-      rank = { tier: 4, id: 'legend', icon: '👑', name: '레전드포수', cls: 'rank-legend' };
+      rank = { tier: 4, id: 'legend', icon: '★', name: '레전드포수', cls: 'rank-legend' };
     } else if (totalCaptures >= 20 && accuracy >= 55 && recent5Clean) {
-      rank = { tier: 3, id: 'expert', icon: '🎖️', name: '전문가포수', cls: 'rank-expert' };
+      rank = { tier: 3, id: 'expert', icon: '▲', name: '전문가포수', cls: 'rank-expert' };
     } else if (totalCaptures >= 5 && accuracy >= 35 && recent5ProtectedSum <= 1) {
-      rank = { tier: 2, id: 'standard', icon: '🎯', name: '일반포수', cls: 'rank-standard' };
+      rank = { tier: 2, id: 'standard', icon: '◆', name: '일반포수', cls: 'rank-standard' };
     } else {
-      rank = { tier: 1, id: 'rookie', icon: '💩', name: '똥포수', cls: 'rank-rookie' };
+      rank = { tier: 1, id: 'rookie', icon: '•', name: '똥포수', cls: 'rank-rookie' };
     }
 
     // Compute next rank requirements text
@@ -617,17 +617,17 @@ export class GameState {
       const remCap = Math.max(0, 5 - totalCaptures);
       const accHint = accuracy < 35 ? `명중률 35% 이상 (현재 ${accuracy}%)` : '명중률 조건 충족';
       const protHint = recent5ProtectedSum > 1 ? ' · 최근 비허가 포획 줄이기' : '';
-      nextGoal = `다음 등급 [🎯 일반포수]: 포획 ${remCap}마리 추가 · ${accHint}${protHint}`;
+      nextGoal = `다음 등급 [일반포수]: 포획 ${remCap}마리 추가 · ${accHint}${protHint}`;
     } else if (rank.tier === 2) {
       const remCap = Math.max(0, 20 - totalCaptures);
       const accHint = accuracy < 55 ? `명중률 55% 이상 (현재 ${accuracy}%)` : '명중률 충족';
       const cleanHint = recent5Clean ? '최근 5판 무오인 충족' : `최근 5판 비허가 ${recent5ProtectedSum}건 (0건 필요)`;
-      nextGoal = `다음 등급 [🎖️ 전문가포수]: 포획 ${remCap}마리 추가 · ${accHint} · ${cleanHint}`;
+      nextGoal = `다음 등급 [전문가포수]: 포획 ${remCap}마리 추가 · ${accHint} · ${cleanHint}`;
     } else if (rank.tier === 3) {
       const remCap = Math.max(0, 50 - totalCaptures);
       const remProfit = Math.max(0, 3000000 - c.totalProfit);
       const accHint = accuracy < 70 ? `명중률 70% 이상 (현재 ${accuracy}%)` : '명중률 충족';
-      nextGoal = `다음 등급 [👑 레전드포수]: 포획 ${remCap}마리 · ${accHint} · 누적수익 ${formatWon(remProfit)} 추가`;
+      nextGoal = `다음 등급 [레전드포수]: 포획 ${remCap}마리 · ${accHint} · 누적수익 ${formatWon(remProfit)} 추가`;
     }
 
     return {

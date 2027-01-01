@@ -69,27 +69,27 @@
     <header id="top-bar" class="top-bar">
       <div class="top-bar-left">
         <button id="btn-nav-profile" class="profile-chip" type="button" title="프로필 및 면허">
-          <span id="hud-avatar" class="avatar-badge">🤠</span>
+          <span id="hud-avatar" class="avatar-badge"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.8-7 10-4-2.2-7-5.5-7-10V6l7-3z"/><circle cx="12" cy="11" r="2.2"/></svg></span>
           <div class="profile-meta">
             <span id="hud-player-name" class="player-name">신입 대원</span>
             <span id="hud-license-badge" class="license-pill locked">미취득</span>
           </div>
         </button>
-        <button id="hud-rank-badge" class="rank-pill rank-rookie" type="button" title="누적 기록 및 포수 등급">💩 똥포수</button>
+        <button id="hud-rank-badge" class="rank-pill rank-rookie" type="button" title="누적 기록 및 포수 등급">똥포수</button>
       </div>
       <div class="top-bar-right">
         <div class="cash-pill" title="보유 현금">
           <span class="cash-icon">₩</span>
           <span id="hud-cash" class="mono">1,000,000</span>
         </div>
-        <button id="btn-open-guide" class="icon-btn" type="button" aria-label="사용법 안내" title="사용법 안내">❓</button>
-        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="사운드 및 조작 설정" title="사운드·조작 설정">⚙️</button>
+        <button id="btn-open-guide" class="icon-btn" type="button" aria-label="사용법 안내" title="사용법 안내"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7"/><circle cx="12" cy="17" r=".8" fill="currentColor"/></svg></button>
+        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="사운드 및 조작 설정" title="사운드·조작 설정"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
       </div>
     </header>
 
     <!-- Persistent Demo Mode Banner (shown only while Demo Preset is active) -->
     <div id="demo-active-bar" class="demo-active-bar hidden">
-      <span>🎬 시연용 프리셋 활성 중 (일반 세이브 보호됨)</span>
+      <span class="inline-icon-text"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6,4 19,12 6,20"/></svg> 시연용 프리셋 활성 중 (일반 세이브 보호됨)</span>
       <button id="btn-exit-demo-bar" class="btn btn-secondary sm" type="button">일반 세이브로 복귀</button>
     </div>
 
@@ -132,7 +132,7 @@
         <div class="card demo-card">
           <div class="card-row-between">
             <div>
-              <h2 class="card-title">🎬 시연용 프리셋</h2>
+              <h2 class="card-title inline-icon-text"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6,4 19,12 6,20"/></svg> 시연용 프리셋</h2>
               <p class="card-sub">베레타 · 페더럴 500발 · 상급 전술열화상(1km) · 정예 수렵견(4초) · 500만 원 즉시 체험 (기존 세이브 미훼손)</p>
             </div>
           </div>
@@ -191,7 +191,7 @@
           <div id="lobby-energy-card" class="card energy-card">
             <div class="card-row-between">
               <div class="energy-left">
-                <span class="energy-title">⚡ 출동 에너지</span>
+                <span class="energy-title inline-icon-text"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13,2 5,13 11,13 10,22 19,10 13,10"/></svg> 출동 에너지</span>
                 <div id="energy-pips" class="energy-pips"></div>
                 <span id="energy-count-text" class="mono energy-count">5/5</span>
               </div>
@@ -207,9 +207,9 @@
             <div class="card-row-between">
               <h2 class="card-title">현재 출동 장비</h2>
               <div class="btn-row">
-                <button id="btn-open-records" class="btn btn-ghost sm" type="button">🏆 기록/등급</button>
-                <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button">🎬 시연</button>
-                <button id="btn-open-shop-quick" class="btn btn-secondary sm" type="button">🛒 상점</button>
+                <button id="btn-open-records" class="btn btn-ghost sm" type="button"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><line x1="12" y1="14" x2="12" y2="19"/><line x1="8" y1="19" x2="16" y2="19"/></svg> 기록/등급</button>
+                <button id="btn-toggle-demo-lobby" class="btn btn-ghost sm" type="button"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="6,4 19,12 6,20"/></svg> 시연</button>
+                <button id="btn-open-shop-quick" class="btn btn-secondary sm" type="button"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h16l-1.5 11H5.5L4 9z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg> 상점</button>
               </div>
             </div>
             <div id="lobby-loadout-grid" class="loadout-grid"></div>
@@ -217,9 +217,9 @@
 
           <!-- Mode Selector -->
           <div class="segmented-tabs three-col" role="tablist">
-            <button id="tab-mode-main" class="seg-tab active" type="button" data-mode="main">🌙 야간 본게임</button>
-            <button id="tab-mode-bird" class="seg-tab" type="button" data-mode="bird">🐦 조류(주간)</button>
-            <button id="tab-mode-practice" class="seg-tab" type="button" data-mode="practice">🎯 연습</button>
+            <button id="tab-mode-main" class="seg-tab active" type="button" data-mode="main"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg> 야간 본게임</button>
+            <button id="tab-mode-bird" class="seg-tab" type="button" data-mode="bird"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c4-1 7-4 9-8 1.5 2 4 3 9 2-2.5 3-5.5 5-9.5 5.5L8 19l1-3.5C6.5 16 4.5 16 3 16z"/></svg> 조류(주간)</button>
+            <button id="tab-mode-practice" class="seg-tab" type="button" data-mode="practice"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg> 연습</button>
           </div>
 
           <!-- MAIN GAME PANEL -->
@@ -235,7 +235,7 @@
             <div class="card">
               <div class="card-row-between">
                 <h3 class="card-title">출동 산악 구역 선택 (5개 구역)</h3>
-                <span class="night-tag">🌙 야간 고정</span>
+                <span class="night-tag inline-icon-text"><svg class="ui-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg> 야간 고정</span>
               </div>
               <div id="map-list" class="map-list"></div>
             </div>
@@ -248,36 +248,36 @@
               <div id="ratio-presets" class="preset-chips"></div>
               <div class="slider-group">
                 <div class="slider-row">
-                  <label for="slider-water-deer">🦌 고라니 <span id="val-water-deer" class="mono">62%</span></label>
+                  <label for="slider-water-deer">고라니 <span id="val-water-deer" class="mono">62%</span></label>
                   <input id="slider-water-deer" type="range" min="15" max="85" value="62" />
                 </div>
                 <div class="slider-row">
-                  <label for="slider-boar">🐗 멧돼지 <span id="val-boar" class="mono">38%</span></label>
+                  <label for="slider-boar">멧돼지 <span id="val-boar" class="mono">38%</span></label>
                   <input id="slider-boar" type="range" min="15" max="85" value="38" />
                 </div>
               </div>
             </div>
 
             <div class="card briefing-card">
-              <h3 class="card-title">📋 야간 출현 개체 식별 브리핑</h3>
+              <h3 class="card-title inline-icon-text"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="4" width="14" height="17" rx="2"/><line x1="8.5" y1="10" x2="15.5" y2="10"/><line x1="8.5" y1="14" x2="15.5" y2="14"/></svg> 야간 출현 개체 식별 브리핑</h3>
               <p class="card-sub">인게임에서는 허가·비허가 라벨이 표시되지 않습니다. 외형·실루엣·움직임으로 구분하세요.</p>
               <div class="briefing-grid mt-8">
                 <div class="briefing-col ok">
                   <strong>허가 유해조수</strong>
-                  <span>🐗 멧돼지 (20만원 · 대형/돌진)</span>
-                  <span>🦌 고라니 (5만원 · 뿔 없음/은폐)</span>
+                  <span>· 멧돼지 (20만원 · 대형/돌진)</span>
+                  <span>· 고라니 (5만원 · 뿔 없음/은폐)</span>
                 </div>
                 <div class="briefing-col warn">
                   <strong>비허가 보호종 (-100만원)</strong>
-                  <span>🦌 사슴 (가지 뿔 윤곽)</span>
-                  <span>🦝 너구리 (둥근 체형/풍성한 꼬리)</span>
-                  <span>🐆 삵 (소형 날렵/긴 꼬리)</span>
+                  <span>· 사슴 (가지 뿔·흰 엉덩이)</span>
+                  <span>· 너구리 (둥근 체형/풍성 꼬리)</span>
+                  <span>· 삵 (소형 날렵/긴 꼬리)</span>
                 </div>
               </div>
             </div>
 
             <div class="info-note">
-              <span>💡</span>
+              <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="flex-shrink:0;margin-top:2px;"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r=".8" fill="currentColor"/></svg>
               <p>본게임 출동비 <strong>20,000원</strong>은 <strong>실제 사격 1발 이상</strong> 기록 시 정산 시점에 1회 지급됩니다.</p>
             </div>
           </div>
@@ -286,18 +286,18 @@
           <div id="panel-bird-mode" class="mode-panel hidden">
             <div class="card">
               <div class="card-row-between">
-                <h3 class="card-title">☀️ 주간 공기총 조류 포획</h3>
+                <h3 class="card-title inline-icon-text"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg> 주간 공기총 조류 포획</h3>
                 <span class="status-tag passed">기본 공기총 지급</span>
               </div>
               <p class="card-sub">주간 개활지에서 기본 지급 <strong>4.5mm 공기총(납탄 40발)</strong>으로 유해 조류를 포획합니다. 착지·경계·이륙 타이밍을 노리세요.</p>
               <div class="briefing-grid mt-12">
                 <div class="briefing-col ok">
-                  <strong>🐦 까치</strong>
+                  <strong>까치</strong>
                   <span>보상금 10,000원</span>
                   <span>소형 · 착지 후 고속 이륙</span>
                 </div>
                 <div class="briefing-col ok">
-                  <strong>🐓 수꿩</strong>
+                  <strong>수꿩</strong>
                   <span>보상금 30,000원</span>
                   <span>긴 꼬리 · 경계 후 급이륙</span>
                 </div>
@@ -317,9 +317,9 @@
 
         <!-- Fixed Bottom Deploy Action Bar (always visible without scrolling) -->
         <div class="lobby-sticky-footer">
-          <button id="btn-deploy-main" class="btn btn-accent full lg" type="button">🌙 야간 작전 출동</button>
-          <button id="btn-deploy-bird" class="btn btn-accent full lg hidden" type="button">☀️ 주간 조류 포획 출동</button>
-          <button id="btn-deploy-practice" class="btn btn-primary full lg hidden" type="button">🎯 연습 사격장 입장</button>
+          <button id="btn-deploy-main" class="btn btn-accent full lg" type="button"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg> 야간 작전 출동</button>
+          <button id="btn-deploy-bird" class="btn btn-accent full lg hidden" type="button"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg> 주간 조류 포획 출동</button>
+          <button id="btn-deploy-practice" class="btn btn-primary full lg hidden" type="button"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg> 연습 사격장 입장</button>
         </div>
       </section>
 
@@ -347,7 +347,7 @@
 
         <!-- Boar Charge Threat Banner -->
         <div id="charge-banner" class="charge-banner hidden">
-          <span>⚠️ 멧돼지 돌진! 제압하세요</span>
+          <span>[경고] 멧돼지 돌진! 제압하세요</span>
           <span id="charge-timer" class="mono">3.8s</span>
         </div>
 
@@ -373,8 +373,38 @@
             </div>
             <div id="hud-azimuth" class="azimuth-badge mono hidden">방위 +0°</div>
             <div class="hud-action-mini-row">
+              <button id="btn-game-mute" class="hud-icon-btn" type="button" aria-label="원탭 음소거" title="원탭 음소거"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><path d="M17 9.5a4 4 0 0 1 0 5M19.5 7a7.5 7.5 0 0 1 0 10"/></svg></button>
+              <button id="btn-game-audio-panel" class="hud-icon-btn" type="button" aria-label="빠른 볼륨 조절" title="환경음·효과음 볼륨"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="11" cy="17" r="2" fill="currentColor"/></svg></button>
               <button id="btn-game-guide" class="hud-guide-btn" type="button" title="사용법">?</button>
               <button id="btn-game-retreat" class="hud-exit-btn" type="button" title="조기 정산 후 복귀">중도 귀환</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- In-Game Quick Audio Popover (AMB / SFX Split Volume) -->
+        <div id="hud-audio-popover" class="hud-audio-popover hidden" role="region" aria-label="빠른 볼륨 조절">
+          <div class="hud-audio-head">
+            <span>사운드 빠른 조절</span>
+            <button id="btn-hud-audio-close" class="hud-audio-close" type="button" aria-label="닫기">✕</button>
+          </div>
+          <div class="hud-audio-row">
+            <div class="hud-audio-label">
+              <span>효과음 (SFX)</span>
+              <span id="hud-sfx-val" class="mono">85%</span>
+            </div>
+            <div class="hud-audio-ctrl">
+              <input id="hud-slider-sfx" type="range" min="0" max="100" value="85" />
+              <button id="btn-hud-sfx-mute" class="hud-mini-mute" type="button">ON</button>
+            </div>
+          </div>
+          <div class="hud-audio-row">
+            <div class="hud-audio-label">
+              <span>환경음 (AMB)</span>
+              <span id="hud-amb-val" class="mono">65%</span>
+            </div>
+            <div class="hud-audio-ctrl">
+              <input id="hud-slider-amb" type="range" min="0" max="100" value="65" />
+              <button id="btn-hud-amb-mute" class="hud-mini-mute" type="button">ON</button>
             </div>
           </div>
         </div>
@@ -403,8 +433,8 @@
         <div class="hud-bottom">
           <div class="hud-controls-left">
             <div class="toggle-row compact">
-              <button id="btn-thermal-toggle" class="hud-ctl-btn compact thermal-btn" type="button"><span id="thermal-btn-main">🌡️ 열화상</span><small id="thermal-btn-sub">OFF</small></button>
-              <button id="btn-scope-toggle" class="hud-ctl-btn compact" type="button"><span>🔭 배율</span><small id="scope-btn-sub">1x 기본</small></button>
+              <button id="btn-thermal-toggle" class="hud-ctl-btn compact thermal-btn" type="button"><span id="thermal-btn-main">열화상</span><small id="thermal-btn-sub">OFF</small></button>
+              <button id="btn-scope-toggle" class="hud-ctl-btn compact" type="button"><span>배율</span><small id="scope-btn-sub">1x 기본</small></button>
             </div>
             <div id="jog-shuttle" class="jog-shuttle" aria-label="조그셔틀 이동 및 회전 컨트롤">
               <button id="jog-up" class="jog-btn jog-up" type="button" data-jog="up" title="전진 (W/↑)">▲</button>
@@ -434,15 +464,15 @@
     <!-- Bottom Navigation (hidden in game & quiz) -->
     <nav id="bottom-nav" class="bottom-nav">
       <button class="nav-item active" data-screen="profile" type="button">
-        <span class="nav-icon">🪪</span>
+        <span class="nav-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16.5c.8-1.5 2-2.2 3-2.2s2.2.7 3 2.2"/><line x1="14.5" y1="9.5" x2="18.5" y2="9.5"/><line x1="14.5" y1="13.5" x2="18.5" y2="13.5"/></svg></span>
         <span class="nav-label">프로필·면허</span>
       </button>
       <button class="nav-item" data-screen="lobby" type="button">
-        <span class="nav-icon">🎯</span>
+        <span class="nav-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></span>
         <span class="nav-label">출동 로비</span>
       </button>
       <button class="nav-item" data-screen="shop" type="button">
-        <span class="nav-icon">🛒</span>
+        <span class="nav-icon"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.5 11H5.5L4 9z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/><line x1="9" y1="14" x2="15" y2="14"/></svg></span>
         <span class="nav-label">장비 상점</span>
       </button>
     </nav>
@@ -505,7 +535,7 @@
     <div id="modal-guide" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-card guide-card">
         <div class="modal-header">
-          <h3 class="modal-title">📖 아임 헌터 사용법 안내</h3>
+          <h3 class="modal-title">아임 헌터 사용법 안내</h3>
           <button id="btn-guide-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
         </div>
         <div class="guide-tabs mt-12">
@@ -571,11 +601,11 @@
     <div id="modal-records" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-card records-card">
         <div class="modal-header">
-          <h3 class="modal-title">🏆 누적 기록실 · 포수 등급</h3>
+          <h3 class="modal-title">누적 기록실 · 포수 등급</h3>
           <button id="btn-records-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
         </div>
         <div id="records-demo-note" class="info-note mt-12 hidden">
-          <span>🎬</span>
+          <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="flex-shrink:0;margin-top:2px;"><polygon points="6,4 19,12 6,20"/></svg>
           <p>시연 프리셋 기록은 일반 세이브 누적 기록 및 등급에 합산되지 않습니다. 아래는 일반 세이브 기준 기록입니다.</p>
         </div>
         <div id="records-rank-hero" class="records-rank-hero mt-12"></div>
@@ -590,13 +620,13 @@
     <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">⚙️ 사운드 및 조작 설정</h3>
+          <h3 class="modal-title">사운드 및 조작 설정</h3>
           <button id="btn-settings-close-x" class="icon-btn" type="button" aria-label="닫기">✕</button>
         </div>
 
         <div class="settings-group mt-12">
           <div class="card-row-between">
-            <label for="slider-sfx-vol"><strong>🔊 효과음 (SFX)</strong> <span id="val-sfx-vol" class="mono">85%</span></label>
+            <label for="slider-sfx-vol"><strong>효과음 (SFX)</strong> <span id="val-sfx-vol" class="mono">85%</span></label>
             <div class="btn-row">
               <button id="btn-sfx-mute" class="btn btn-ghost sm" type="button">음소거</button>
               <button id="btn-sfx-test" class="btn btn-secondary sm" type="button">테스트</button>
@@ -607,7 +637,7 @@
 
         <div class="settings-group mt-12">
           <div class="card-row-between">
-            <label for="slider-bgm-vol"><strong>🎵 배경음/환경음 (BGM)</strong> <span id="val-bgm-vol" class="mono">65%</span></label>
+            <label for="slider-bgm-vol"><strong>환경음·배경음 (AMB)</strong> <span id="val-bgm-vol" class="mono">65%</span></label>
             <div class="btn-row">
               <button id="btn-bgm-mute" class="btn btn-ghost sm" type="button">음소거</button>
               <button id="btn-bgm-test" class="btn btn-secondary sm" type="button">테스트</button>
@@ -626,7 +656,7 @@
         <div class="settings-group mt-12">
           <div class="card-row-between">
             <div>
-              <strong>⚡ 테스트용 에너지 즉시 충전</strong>
+              <strong>테스트용 에너지 즉시 충전</strong>
               <p class="card-sub">실기기 검증용 — 에너지 5/5 충전 및 일일 횟수 초기화</p>
             </div>
             <button id="btn-refill-energy" class="btn btn-secondary sm" type="button">즉시 충전</button>
@@ -636,7 +666,7 @@
         <div class="settings-group mt-12">
           <div class="card-row-between">
             <div>
-              <strong>🎬 오프닝 타이틀 다시 보기</strong>
+              <strong>오프닝 타이틀 다시 보기</strong>
               <p class="card-sub">산악 타이틀 화면 및 사운드 인트로 재감상</p>
             </div>
             <button id="btn-replay-opening" class="btn btn-secondary sm" type="button">다시 보기</button>

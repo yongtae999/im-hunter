@@ -384,11 +384,16 @@ export class HuntingGameEngine {
     this.running = true;
     this.paused = false;
     this.lastTs = performance.now();
-    sound.startAmbience(isBird || isPractice ? 'day' : 'night');
+    sound.startAmbience(isBird || isPractice ? 'day' : 'night', map.theme || 'alpine_rock');
     if (usedConsumables.length > 0) {
-      this._pushToast(`보조품 적용: ${usedConsumables.map((c) => `${c.icon}${c.name}`).join(', ')}`, '');
+      this._pushToast(`보조품 적용: ${usedConsumables.map((c) => c.name).join(', ')}`, '');
     }
     this.rafId = requestAnimationFrame((ts) => this._loop(ts));
+  }
+
+  _calcPan(targetYaw) {
+    if (!this.session) return 0;
+    return clamp((targetYaw - this.session.aimYaw) / 45, -0.92, 0.92);
   }
 
   _generateBiomeScenery(theme) {
@@ -458,7 +463,7 @@ export class HuntingGameEngine {
 
   _syncStaticHud() {
     const s = this.session;
-    this.els.modeBadge.textContent = s.isPractice ? '연습 사격장' : s.isBird ? '☀️ 주간 조류 포획' : '🌙 야간 출동';
+    this.els.modeBadge.textContent = s.isPractice ? '연습 사격장' : s.isBird ? '주간 조류 포획' : '야간 출동';
     this.els.modeBadge.className = `hud-badge ${s.isPractice || s.isBird ? 'practice' : 'night'}`;
     this.els.zoneName.textContent = s.isPractice
       ? `${this.balance.animals[s.practiceSpecies].name} 집중 연습 (무료 탄약)`
@@ -469,7 +474,7 @@ export class HuntingGameEngine {
 
     if (s.dogGear) {
       this.els.radarDogBadge.classList.remove('hidden');
-      this.els.radarDogBadge.textContent = `${s.dogGear.icon} ${s.dogGear.pingIntervalSec}s`;
+      this.els.radarDogBadge.textContent = `DOG ${s.dogGear.pingIntervalSec}s`;
     } else {
       this.els.radarDogBadge.classList.add('hidden');
     }
@@ -522,13 +527,13 @@ export class HuntingGameEngine {
     // NEVER replace button innerHTML on frame ticks — update only child text nodes so mobile touch never drops!
     this.els.btnThermal.classList.toggle('active', s.thermalOn);
     if (s.isBird) {
-      this._setText(this.els.thermalBtnMain, '☀️ 주간');
+      this._setText(this.els.thermalBtnMain, '주간 시야');
       this._setText(this.els.thermalBtnSub, '열화상 미사용');
     } else if (s.thermalGear) {
-      this._setText(this.els.thermalBtnMain, `${s.thermalGear.icon} 열화상`);
+      this._setText(this.els.thermalBtnMain, '열화상');
       this._setText(this.els.thermalBtnSub, s.thermalOn ? `ON (${s.thermalGear.rangeMeters}m)` : 'OFF (200m)');
     } else {
-      this._setText(this.els.thermalBtnMain, '🌡️ 열화상');
+      this._setText(this.els.thermalBtnMain, '열화상');
       this._setText(this.els.thermalBtnSub, '미보유');
     }
 
@@ -662,15 +667,17 @@ export class HuntingGameEngine {
     s.animals.push(animal);
   }
 
+  // Single-line consolidated HUD alert anchored cleanly below radar
   _pushToast(text, kind = '') {
+    this.els.toastStack.innerHTML = '';
     const div = document.createElement('div');
     div.className = `hud-toast ${kind}`;
     div.textContent = text;
     this.els.toastStack.appendChild(div);
-    setTimeout(() => div.remove(), 2300);
-    while (this.els.toastStack.children.length > 3) {
-      this.els.toastStack.firstChild.remove();
-    }
+    clearTimeout(this._toastClearTimer);
+    this._toastClearTimer = setTimeout(() => {
+      if (div.parentNode === this.els.toastStack) div.remove();
+    }, 2400);
   }
 
   _triggerBoarCharge(boar) {
@@ -683,14 +690,15 @@ export class HuntingGameEngine {
     boar.fleeing = false;
     const extraSec = s.dogGear?.chargeExtraSec || 0;
     boar.chargeTimer = (boar.spec.chargeDurationSec || 3.8) + extraSec;
-    sound.playChargeWarning();
+    const pan = this._calcPan(boar.yaw);
+    sound.playChargeWarning(pan);
 
     const hasChargeAlert = s.dogGear && s.dogGear.features.includes('charge_alert');
     if (hasChargeAlert) {
-      sound.playDogBark(true);
-      this._pushToast('🐺 정예 수렵견 돌진 경보! 멧돼지가 정면 돌진합니다!', 'miss');
+      sound.playDogBark(true, pan, boar.distance);
+      this._pushToast('수렵견 돌진 경보 · 멧돼지 정면 돌진!', 'miss');
     } else {
-      this._pushToast('⚠️ 멧돼지 근접 돌진! 제한 시간 내 제압하세요!', 'miss');
+      this._pushToast('[경고] 멧돼지 근접 돌진! 즉시 제압', 'miss');
     }
   }
 
@@ -738,8 +746,8 @@ export class HuntingGameEngine {
     sound.playThermalToggle(s.thermalOn);
     this._pushToast(
       s.thermalOn
-        ? `${s.thermalGear.icon} ${s.thermalGear.name} ON · 탐지 ${s.thermalGear.rangeMeters}m`
-        : '열화상 모드 OFF · 기본 야간 시야 200m',
+        ? `${s.thermalGear.name} ON · ${s.thermalGear.rangeMeters}m`
+        : '열화상 OFF · 기본 200m',
       ''
     );
     this._updateHudDynamic();
@@ -749,7 +757,7 @@ export class HuntingGameEngine {
     const s = this.session;
     if (!s) return;
     s.zoomed = !s.zoomed;
-    sound.playClick();
+    sound.playScopeDial(s.zoomed);
     this._updateHudDynamic();
   }
 
@@ -788,7 +796,7 @@ export class HuntingGameEngine {
           a.fleeing = true;
           a.fleeTimer = 4.5;
           spookedCount += 1;
-          sound.playBushRustle(a.distance);
+          sound.playBushRustle(a.distance, this._calcPan(a.yaw));
         }
       }
     });
@@ -856,7 +864,7 @@ export class HuntingGameEngine {
 
     s.reloading = true;
     s.reloadTimer = s.reloadDuration;
-    sound.playReload(s.reloadDuration);
+    sound.playReload(s.reloadDuration, s.isBird);
     this._updateHudDynamic();
   }
 
@@ -1172,7 +1180,8 @@ export class HuntingGameEngine {
       s.detectionsRecorded += 1;
       s.nearestPingYaw = closest.yaw;
       const dogTier = s.dogGear ? s.dogGear.tier : 0;
-      sound.playPing(dogTier);
+      const pan = this._calcPan(closest.yaw);
+      sound.playPing(dogTier, pan, closest.distance);
 
       const relYaw = Math.round(closest.yaw - s.aimYaw);
       const dirText = Math.abs(relYaw) < 12 ? '정면' : relYaw > 0 ? '우측' : '좌측';
@@ -1180,16 +1189,16 @@ export class HuntingGameEngine {
       if (s.dogGear && s.dogGear.features.includes('azimuth')) {
         const sign = relYaw > 0 ? '+' : '';
         this._pushToast(
-          `${s.dogGear.icon} ${s.dogGear.name}: 방위 ${sign}${relYaw}° · ${Math.round(closest.distance)}m 반응`,
+          `${s.dogGear.name} · 방위 ${sign}${relYaw}° · ${Math.round(closest.distance)}m`,
           ''
         );
       } else if (s.dogGear) {
         this._pushToast(
-          `${s.dogGear.icon} ${s.dogGear.name} 탐지! ${dirText} 약 ${Math.round(closest.distance)}m`,
+          `${s.dogGear.name} · ${dirText} ${Math.round(closest.distance)}m`,
           ''
         );
       } else {
-        this._pushToast(`📡 탐지 핑: ${dirText} 약 ${Math.round(closest.distance)}m 반응`, '');
+        this._pushToast(`탐지 핑 · ${dirText} ${Math.round(closest.distance)}m`, '');
       }
     }
   }
@@ -1367,7 +1376,7 @@ export class HuntingGameEngine {
         s.pendingCue.timer -= dt;
         if (!s.pendingCue.midStepPlayed && s.pendingCue.timer <= 1.2) {
           s.pendingCue.midStepPlayed = true;
-          sound.playFootstepRhythm(s.pendingCue.distance);
+          sound.playFootstepRhythm(s.pendingCue.distance, this._calcPan(s.pendingCue.yaw));
         }
         if (s.pendingCue.timer <= 0) {
           this._spawnAnimal(s.pendingCue);
@@ -1395,15 +1404,16 @@ export class HuntingGameEngine {
             midStepPlayed: false
           };
           s.windDir = cueYaw >= s.aimYaw ? 1 : -1;
-          sound.playBushRustle(cueDist);
+          const cuePan = this._calcPan(cueYaw);
+          sound.playBushRustle(cueDist, cuePan);
 
           const relYaw = cueYaw - s.aimYaw;
           const dirText = Math.abs(relYaw) < 14 ? '정면' : relYaw > 0 ? '우측' : '좌측';
           if (s.dogGear) {
-            sound.playDogBark(false);
-            this._pushToast(`${s.dogGear.icon} ${s.dogGear.name} 경계! ${dirText} 수풀에서 기척이 감지됩니다...`, 'warn');
+            sound.playDogBark(false, cuePan, cueDist);
+            this._pushToast(`${s.dogGear.name} 경계 · ${dirText} 수풀 기척`, 'warn');
           } else {
-            this._pushToast(`🍃 ${dirText} 수풀 스침·발자국 기척...`, '');
+            this._pushToast(`${dirText} 수풀 스침 · 발자국 기척`, '');
           }
         }
       }
@@ -1610,8 +1620,8 @@ export class HuntingGameEngine {
       // Tier 2/3 hunting dog approach bark warning (no species name spoiler)
       if (!s.isPractice && !s.isBird && s.dogGear && s.dogGear.features.includes('approach_bark') && a.distance < 95 && s.approachBarkCooldown <= 0 && !a.charging) {
         s.approachBarkCooldown = 7.5;
-        sound.playDogBark(false);
-        this._pushToast(`${s.dogGear.icon} ${s.dogGear.name} 경고 짖음! 개체 근접 (${Math.round(a.distance)}m)`, 'warn');
+        sound.playDogBark(false, this._calcPan(a.yaw), a.distance);
+        this._pushToast(`${s.dogGear.name} 근접 경고 · ${Math.round(a.distance)}m`, 'warn');
       }
 
       // Crosshair target lock
@@ -2016,8 +2026,37 @@ export class HuntingGameEngine {
       ctx.stroke();
     });
 
-    // 8. Close / Charging Animals (<= 85m or charging) rendered in front of foreground cover!
+    // 8. Close / Charging Animals (<= 85m or charging) rendered in front of mid-cover
     drawAnimalList(visibleAnimals.filter((a) => a.distance <= 85 || a.charging));
+
+    // 9. Ultra-Close Foreground Grass / Reed Strokes passing IN FRONT of animals (breaks sticker look)
+    ctx.save();
+    ctx.lineCap = 'round';
+    s.reeds.forEach((rd, idx) => {
+      if (idx % 2 !== 0) return;
+      const relYaw = rd.yaw - s.aimYaw * 1.48;
+      if (Math.abs(relYaw) > fov * 0.72) return;
+      const fgScale = clamp(68 / Math.max(24, (rd.dist || 68) * 0.85), 0.75, 2.5);
+      const spread = 1 + Math.max(0, fgScale - 0.85) * 0.52;
+      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+      const ry = Math.min(H - 12, horizonY + 86 + fgScale * 44);
+      const swayX = (Math.sin(s.elapsed * 2.3 + rd.phase) * 9 + (s.windDir || 1) * 5) * fgScale;
+      ctx.strokeStyle = isThermalPass
+        ? 'rgba(34, 28, 72, 0.65)'
+        : s.isBird
+          ? 'rgba(42, 74, 34, 0.62)'
+          : 'rgba(6, 14, 18, 0.78)';
+      ctx.lineWidth = Math.max(1.6, 2.1 * fgScale);
+      for (let b = -1; b <= 1; b++) {
+        const bx = rx + b * 6 * fgScale;
+        const bh = rd.h * (b === 0 ? 1.05 : 0.78) * fgScale;
+        ctx.beginPath();
+        ctx.moveTo(bx, ry);
+        ctx.quadraticCurveTo(bx + swayX * 0.45 + b * 4, ry - bh * 0.55, bx + swayX + b * 8, ry - bh);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
 
     if (isThermalPass) {
       ctx.fillStyle = 'rgba(255, 130, 30, 0.045)';
@@ -2217,6 +2256,22 @@ export class HuntingGameEngine {
 
     // Diagonal depth foreshortening (side vs 3/4 view)
     const depthRatio = a.charging ? 0.55 : clamp(1 - Math.abs(a.velDist || 0) * 0.03, 0.78, 1.0);
+
+    // Perspective-scaled soft ground contact shadow anchored directly at groundY
+    const footOff = a.spec.footOffset || 18;
+    const alt = a.altitude || 0;
+    const shadowY = y + (footOff + alt) * sc;
+    const altFactor = clamp(1 - alt / 160, 0.2, 1.0);
+    const shadowRx = Math.max(8, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 24 : 16) * sc * altFactor);
+    const shadowRy = Math.max(2.5, 5.2 * sc * altFactor);
+    ctx.save();
+    ctx.fillStyle = thermal
+      ? `rgba(8, 6, 28, ${0.42 * altFactor})`
+      : `rgba(0, 0, 0, ${0.44 * altFactor})`;
+    ctx.beginPath();
+    ctx.ellipse(x, shadowY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     ctx.save();
     ctx.translate(x, y + bounceY);

@@ -235,3 +235,109 @@ export function getHunterAvatarSvg(rankId = 'rookie') {
     </svg>
   `;
 }
+
+// Monochrome tactical line SVG icons unified with FLIR HUD style
+export function getUiIconSvg(name, size = 16) {
+  const paths = {
+    profile: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16.5c.8-1.5 2-2.2 3-2.2s2.2.7 3 2.2"/><line x1="14.5" y1="9.5" x2="18.5" y2="9.5"/><line x1="14.5" y1="13.5" x2="18.5" y2="13.5"/>',
+    lobby: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/>',
+    shop: '<path d="M4 9h16l-1.5 11H5.5L4 9z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/><line x1="9" y1="14" x2="15" y2="14"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7"/><circle cx="12" cy="17" r=".8" fill="currentColor"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/><line x1="12" y1="14" x2="12" y2="19"/><line x1="8" y1="19" x2="16" y2="19"/>',
+    demo: '<polygon points="6,4 19,12 6,20"/>',
+    energy: '<polygon points="13,2 5,13 11,13 10,22 19,10 13,10"/>',
+    moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="7" y2="7"/><line x1="17" y1="17" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="17" y2="7"/><line x1="7" y1="17" x2="4.9" y2="19.1"/>',
+    bird: '<path d="M3 16c4-1 7-4 9-8 1.5 2 4 3 9 2-2.5 3-5.5 5-9.5 5.5L8 19l1-3.5C6.5 16 4.5 16 3 16z"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
+    thermal: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.8"/><path d="M3 8a11 11 0 0 0 0 8M21 8a11 11 0 0 1 0 8"/>',
+    scope: '<circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/>',
+    radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><line x1="12" y1="12" x2="18.5" y2="6.5"/>',
+    dog: '<path d="M6 16v-4l3-4 2-3 2 2h3l2 3-1 2h-2v4M8 16v4M15 16v4"/>',
+    briefing: '<rect x="5" y="4" width="14" height="17" rx="2"/><line x1="9" y1="4" x2="15" y2="4"/><line x1="8.5" y1="10" x2="15.5" y2="10"/><line x1="8.5" y1="14" x2="15.5" y2="14"/>',
+    info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r=".8" fill="currentColor"/>',
+    speaker: '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><path d="M17 9.5a4 4 0 0 1 0 5M19.5 7a7.5 7.5 0 0 1 0 10"/>',
+    speaker_off: '<polygon points="4,9 9,9 14,5 14,19 9,15 4,15"/><line x1="17" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="17" y2="15"/>',
+    sliders: '<line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="11" cy="17" r="2" fill="currentColor"/>',
+    warning: '<path d="M12 3L2.5 19.5h19L12 3z"/><line x1="12" y1="9.5" x2="12" y2="14"/><circle cx="12" cy="16.8" r=".8" fill="currentColor"/>',
+    boar: '<ellipse cx="11" cy="13" rx="6.5" ry="4.5"/><path d="M17 12l3.5 1-1.5 2.5-2.5-.5"/><path d="M18.5 12.5l2-2"/><line x1="7.5" y1="17" x2="7.5" y2="20"/><line x1="14.5" y1="17" x2="14.5" y2="20"/>',
+    water_deer: '<ellipse cx="10.5" cy="14" rx="5.5" ry="3.2"/><path d="M14.5 12l3-5 2.5 1.2-2.5 4.8"/><line x1="7.5" y1="17" x2="7.5" y2="20.5"/><line x1="13.5" y1="17" x2="13.5" y2="20.5"/>',
+    magpie: '<path d="M3 15l5-2c2-3 5-5 8-5l4 1-2.5 2.5c-1.5 2.5-4.5 4-8.5 4.5L3 15z"/>',
+    ranger_kim: '<path d="M12 3l7 3v5c0 4.5-3 7.8-7 10-4-2.2-7-5.5-7-10V6l7-3z"/><circle cx="12" cy="11" r="2.2"/>',
+    hunter_han: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>',
+    scout_park: '<circle cx="12" cy="12" r="8.5"/><polygon points="12,6.5 14.5,12 12,17.5 9.5,12"/>',
+    rookie: '<path d="M6 14l6-5 6 5"/>',
+    standard: '<path d="M6 12l6-5 6 5M6 17l6-5 6 5"/>',
+    expert: '<path d="M6 10l6-5 6 5M6 15l6-5 6 5M6 20l6-5 6 5"/>',
+    legend: '<polygon points="12,3 14.6,8.6 20.8,9.3 16.2,13.5 17.4,19.6 12,16.6 6.6,19.6 7.8,13.5 3.2,9.3 9.4,8.6"/>'
+  };
+  const body = paths[name] || paths.target;
+  return `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
+// Compact mountain ridge silhouette SVG for the 5 zone selection cards
+export function getZoneRidgeSvg(theme = 'alpine_rock') {
+  const configs = {
+    alpine_rock: {
+      bgTop: '#0b1824',
+      bgBot: '#182d40',
+      back: '#1e3a52',
+      front: '#0e2030',
+      accent: '#7ea8cc',
+      backPath: 'M0 24 L14 9 L26 17 L40 5 L54 16 L66 8 L76 14 L76 32 L0 32 Z',
+      frontPath: 'M0 28 L18 16 L32 23 L48 13 L62 22 L76 18 L76 32 L0 32 Z'
+    },
+    valley_crag: {
+      bgTop: '#07171a',
+      bgBot: '#133034',
+      back: '#1a4247',
+      front: '#0c2326',
+      accent: '#72b8bc',
+      backPath: 'M0 10 L16 8 L28 22 L42 24 L58 9 L76 11 L76 32 L0 32 Z',
+      frontPath: 'M0 18 L18 16 L34 27 L48 27 L64 15 L76 19 L76 32 L0 32 Z'
+    },
+    highland_ridge: {
+      bgTop: '#0d1528',
+      bgBot: '#1e2e4a',
+      back: '#283d60',
+      front: '#132036',
+      accent: '#9db8dc',
+      backPath: 'M0 22 Q20 11 40 16 Q58 20 76 12 L76 32 L0 32 Z',
+      frontPath: 'M0 26 Q24 18 46 22 Q62 25 76 19 L76 32 L0 32 Z'
+    },
+    deep_forest: {
+      bgTop: '#061414',
+      bgBot: '#102b2a',
+      back: '#163b38',
+      front: '#0a1f1e',
+      accent: '#5fb89c',
+      backPath: 'M0 20 Q12 10 24 16 Q38 8 52 15 Q65 10 76 17 L76 32 L0 32 Z',
+      frontPath: 'M0 26 Q14 19 28 24 Q44 17 58 23 Q68 20 76 24 L76 32 L0 32 Z'
+    },
+    volcanic_oreum: {
+      bgTop: '#10121c',
+      bgBot: '#212536',
+      back: '#2e3347',
+      front: '#171a26',
+      accent: '#9aa4bd',
+      backPath: 'M0 24 Q18 22 30 11 Q42 22 58 14 Q68 20 76 22 L76 32 L0 32 Z',
+      frontPath: 'M0 28 Q22 25 38 18 Q54 25 76 24 L76 32 L0 32 Z'
+    }
+  };
+  const c = configs[theme] || configs.alpine_rock;
+  return `
+    <svg class="zone-ridge-svg" viewBox="0 0 76 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="zg-${theme}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${c.bgTop}"/>
+          <stop offset="100%" stop-color="${c.bgBot}"/>
+        </linearGradient>
+      </defs>
+      <rect width="76" height="32" rx="6" fill="url(#zg-${theme})"/>
+      <circle cx="62" cy="7" r="2.2" fill="${c.accent}" fill-opacity="0.7"/>
+      <path d="${c.backPath}" fill="${c.back}"/>
+      <path d="${c.frontPath}" fill="${c.front}"/>
+    </svg>
+  `;
+}

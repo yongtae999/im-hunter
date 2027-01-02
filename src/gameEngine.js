@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.13.0';
-import { formatWon } from './state.js?v=2.13.0';
-import { triggerHaptic } from './haptics.js?v=2.13.0';
-import { assets } from './assetsLoader.js?v=2.13.0';
+import { sound } from './audio.js?v=2.13.1';
+import { formatWon } from './state.js?v=2.13.1';
+import { triggerHaptic } from './haptics.js?v=2.13.1';
+import { assets } from './assetsLoader.js?v=2.13.1';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -628,7 +628,7 @@ export class HuntingGameEngine {
       dist: randRange(45, 130)
     }));
 
-    const reedsWithDist = reeds.map((r) => ({ ...r, dist: randRange(40, 120) }));
+    const reedsWithDist = reeds.map((r) => ({ ...r, dist: randRange(32, 165), blades: Math.floor(randRange(4, 8)) }));
     const rocksWithDist = rocks.map((r) => ({ ...r, dist: randRange(80, 210) }));
 
     return { midTrees, rocks: rocksWithDist, reeds: reedsWithDist, coverBushes };
@@ -1189,16 +1189,20 @@ export class HuntingGameEngine {
 
   _getHorizonY() {
     const s = this.session;
-    return this.viewH * 0.54 + (s ? s.aimPitch * (this.viewH * 0.01) : 0);
+    return this.viewH * 0.55 + (s ? s.aimPitch * (this.viewH * 0.0085) : 0);
   }
 
   _projectGroundY(distance) {
     const s = this.session;
-    const horizonY = this._getHorizonY();
-    const zoomMult = s.zoomed ? 1.38 : 1.0;
-    // Perspective ground plane: far targets sit near horizon, close targets sit lower in foreground
-    const depthDrop = (2400 / Math.max(24, distance)) * zoomMult;
-    return clamp(horizonY + depthDrop, horizonY + 8, this.viewH * 0.87);
+    const horizonY = Math.max(this.viewH * 0.55, this._getHorizonY());
+    const floorMaxY = this.viewH * 0.90;
+    const zoomMult = s.zoomed ? 1.24 : 1.0;
+    // Map distance (24m..560m) proportionally across 55% (far horizon) ~ 90% (near ground plane)
+    const invNear = 1 / 26;
+    const invFar = 1 / 520;
+    const invCur = 1 / clamp(distance, 26, 520);
+    const t = clamp(((invCur - invFar) / (invNear - invFar)) * zoomMult, 0, 1);
+    return clamp(horizonY + t * (floorMaxY - horizonY), horizonY, floorMaxY);
   }
 
   _projectPoint(yaw, pitch, distance, isGroundAnchored = false, altitude = 0, footOffset = 0) {
@@ -2434,7 +2438,7 @@ export class HuntingGameEngine {
       });
     }
 
-    // 4. Depth-Layered Animals (Far > 165m behind Midground Trees)
+    // 4. Depth-Sorted Animals & Organic Grass/Reed/Shrub Occlusion Layers (far -> near by distance)
     const visionLimit = isThermalPass
       ? (s.thermalGear ? s.thermalGear.rangeMeters : 1000)
       : (s.isPractice ? 350 : s.isBird ? 300 : this.balance.visionAndDetection.baseNightVisionMeters);
@@ -2443,121 +2447,143 @@ export class HuntingGameEngine {
       .filter((a) => a.distance <= visionLimit || a.charging)
       .sort((a, b) => b.distance - a.distance);
 
-    const drawAnimalList = (list) => {
-      for (const a of list) {
-        const proj = this._projectAnimal(a);
-        if (proj.screenX < -90 || proj.screenX > W + 90) continue;
-        if (isThermalPass && thermalTier >= 2 && a.trail.length > 1) {
-          ctx.save();
-          const footOff = a.spec.footOffset || 18;
-          for (let t = 0; t < a.trail.length; t++) {
-            const tr = a.trail[t];
-            const tp = this._projectPoint(tr.yaw, tr.pitch, tr.distance, proj.isGroundAnchored, tr.altitude || 0, footOff);
-            ctx.fillStyle = a.spec.thermalColor;
-            ctx.globalAlpha = ((t + 1) / a.trail.length) * 0.34;
-            ctx.beginPath();
-            ctx.arc(tp.screenX, tp.screenY, Math.max(2.5, 5.5 * tp.scaleFactor), 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
+    const deferredEyeshine = [];
+
+    const drawOneAnimal = (a) => {
+      const proj = this._projectAnimal(a);
+      if (proj.screenX < -90 || proj.screenX > W + 90) return;
+      if (isThermalPass && thermalTier >= 2 && a.trail.length > 1) {
+        ctx.save();
+        const footOff = a.spec.footOffset || 18;
+        for (let t = 0; t < a.trail.length; t++) {
+          const tr = a.trail[t];
+          const tp = this._projectPoint(tr.yaw, tr.pitch, tr.distance, proj.isGroundAnchored, tr.altitude || 0, footOff);
+          ctx.fillStyle = a.spec.thermalColor;
+          ctx.globalAlpha = ((t + 1) / a.trail.length) * 0.34;
+          ctx.beginPath();
+          ctx.arc(tp.screenX, tp.screenY, Math.max(2.5, 5.5 * tp.scaleFactor), 0, Math.PI * 2);
+          ctx.fill();
         }
-        this._drawAnimal(ctx, a, proj, isThermalPass, thermalTier);
+        ctx.restore();
       }
+      const eyeInfo = this._drawAnimal(ctx, a, proj, isThermalPass, thermalTier);
+      if (eyeInfo) deferredEyeshine.push(eyeInfo);
     };
 
-    drawAnimalList(visibleAnimals.filter((a) => a.distance > 165 && !a.charging));
-
-    // 5. Dense Midground Trees & Biome Rocks / Crags (drawn ONLY in procedural fallback when hasBgImage === false)
-    if (!hasBgImage) {
-      s.rocks.forEach((rk) => {
-      const relYaw = rk.yaw - s.aimYaw * 0.94;
-      if (Math.abs(relYaw) > fov * 0.82) return;
-      const depthScale = clamp(145 / Math.max(45, rk.dist || 140), 0.45, 2.0);
-      const spread = 1 + Math.max(0, depthScale - 1) * 0.35;
+    const drawFoliageTuft = (rd) => {
+      const dist = rd.dist || 72;
+      const parallax = dist < 60 ? 1.38 : dist < 105 ? 1.18 : 1.02;
+      const relYaw = rd.yaw - s.aimYaw * parallax;
+      if (Math.abs(relYaw) > fov * 0.78) return;
+      const fgScale = clamp(92 / Math.max(26, dist), 0.38, 2.25);
+      const spread = 1 + Math.max(0, fgScale - 0.85) * 0.42;
       const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
-      const ry = horizonY + 10 + (depthScale - 0.6) * 26;
-      const rw = rk.w * depthScale;
-      const rh = rk.h * depthScale;
-      ctx.fillStyle = isThermalPass ? 'rgba(24, 20, 58, 0.88)' : s.isBird ? '#4f5d52' : '#09121a';
-      if (rk.isSnag) {
-        ctx.strokeStyle = isThermalPass ? 'rgba(38, 32, 82, 0.9)' : '#0a141b';
-        ctx.lineWidth = Math.max(2, 3.2 * depthScale);
+      const ry = this._projectGroundY(dist);
+      const swayX = (Math.sin(s.elapsed * 2.2 + rd.phase) * 7 + (s.windDir || 1) * 4) * fgScale;
+      const blades = rd.blades || 5;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = isThermalPass
+        ? 'rgba(42, 34, 88, 0.68)'
+        : s.isBird
+          ? 'rgba(44, 78, 36, 0.74)'
+          : dist < 65
+            ? 'rgba(5, 11, 15, 0.88)'
+            : 'rgba(11, 20, 26, 0.72)';
+      ctx.lineWidth = Math.max(1.2, 1.8 * fgScale);
+      for (let b = 0; b < blades; b++) {
+        const frac = (b / Math.max(1, blades - 1)) - 0.5;
+        const bx = rx + frac * 18 * fgScale;
+        const bh = rd.h * (0.68 + (1 - Math.abs(frac)) * 0.42) * fgScale;
+        const lean = frac * 16 * fgScale + swayX;
         ctx.beginPath();
-        ctx.moveTo(rx, ry + 8);
-        ctx.lineTo(rx - 4 * depthScale, ry - rh);
-        ctx.moveTo(rx - 2 * depthScale, ry - rh * 0.65);
-        ctx.lineTo(rx + 14 * depthScale, ry - rh * 0.88);
-        ctx.moveTo(rx - 3 * depthScale, ry - rh * 0.45);
-        ctx.lineTo(rx - 16 * depthScale, ry - rh * 0.68);
+        ctx.moveTo(bx, ry);
+        ctx.quadraticCurveTo(bx + lean * 0.45, ry - bh * 0.55, bx + lean, ry - bh);
         ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(rx - rw * 0.55, ry + 10);
-        ctx.lineTo(rx - rw * 0.3, ry - rh * 0.85);
-        ctx.lineTo(rx + rw * 0.15, ry - rh);
-        ctx.lineTo(rx + rw * 0.55, ry + 10);
-        ctx.closePath();
-        ctx.fill();
       }
+      ctx.restore();
+    };
+
+    // Procedural fallback trees & rocks (only when hasBgImage === false)
+    if (!hasBgImage) {
+      visibleAnimals.filter((a) => a.distance > 165 && !a.charging).forEach(drawOneAnimal);
+
+      s.rocks.forEach((rk) => {
+        const relYaw = rk.yaw - s.aimYaw * 0.94;
+        if (Math.abs(relYaw) > fov * 0.82) return;
+        const depthScale = clamp(145 / Math.max(45, rk.dist || 140), 0.45, 2.0);
+        const spread = 1 + Math.max(0, depthScale - 1) * 0.35;
+        const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+        const ry = horizonY + 10 + (depthScale - 0.6) * 26;
+        const rw = rk.w * depthScale;
+        const rh = rk.h * depthScale;
+        ctx.fillStyle = isThermalPass ? 'rgba(24, 20, 58, 0.88)' : s.isBird ? '#4f5d52' : '#09121a';
+        if (rk.isSnag) {
+          ctx.strokeStyle = isThermalPass ? 'rgba(38, 32, 82, 0.9)' : '#0a141b';
+          ctx.lineWidth = Math.max(2, 3.2 * depthScale);
+          ctx.beginPath();
+          ctx.moveTo(rx, ry + 8);
+          ctx.lineTo(rx - 4 * depthScale, ry - rh);
+          ctx.moveTo(rx - 2 * depthScale, ry - rh * 0.65);
+          ctx.lineTo(rx + 14 * depthScale, ry - rh * 0.88);
+          ctx.moveTo(rx - 3 * depthScale, ry - rh * 0.45);
+          ctx.lineTo(rx - 16 * depthScale, ry - rh * 0.68);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(rx - rw * 0.55, ry + 10);
+          ctx.lineTo(rx - rw * 0.3, ry - rh * 0.85);
+          ctx.lineTo(rx + rw * 0.15, ry - rh);
+          ctx.lineTo(rx + rw * 0.55, ry + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
       });
 
       s.midTrees.forEach((tr) => {
-      const relYaw = tr.yaw - s.aimYaw * 0.96;
-      if (Math.abs(relYaw) > fov * 0.82) return;
-      const scale = clamp(145 / Math.max(52, tr.dist), 0.38, 2.05);
-      const spread = 1 + Math.max(0, scale - 1) * 0.35;
-      const tx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
-      const baseY = horizonY + 8 + (scale - 0.55) * 28;
-      const h = tr.height * scale;
-      const w = tr.width * scale;
-      ctx.fillStyle = isThermalPass
-        ? 'rgba(26, 22, 62, 0.84)'
-        : s.isBird
-          ? 'rgba(34, 68, 38, 0.86)'
-          : 'rgba(5, 13, 18, 0.86)';
+        const relYaw = tr.yaw - s.aimYaw * 0.96;
+        if (Math.abs(relYaw) > fov * 0.82) return;
+        const scale = clamp(145 / Math.max(52, tr.dist), 0.38, 2.05);
+        const spread = 1 + Math.max(0, scale - 1) * 0.35;
+        const tx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
+        const baseY = horizonY + 8 + (scale - 0.55) * 28;
+        const h = tr.height * scale;
+        const w = tr.width * scale;
+        ctx.fillStyle = isThermalPass
+          ? 'rgba(26, 22, 62, 0.84)'
+          : s.isBird
+            ? 'rgba(34, 68, 38, 0.86)'
+            : 'rgba(5, 13, 18, 0.86)';
 
-      if (tr.kind === 'broadleaf') {
-        ctx.fillRect(tx - w * 0.08, baseY - h * 0.45, w * 0.16, h * 0.55);
-        ctx.beginPath();
-        ctx.arc(tx, baseY - h * 0.65, w * 0.58, 0, Math.PI * 2);
-        ctx.arc(tx - w * 0.34, baseY - h * 0.48, w * 0.42, 0, Math.PI * 2);
-        ctx.arc(tx + w * 0.34, baseY - h * 0.48, w * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(tx, baseY - h);
-        ctx.lineTo(tx - w * 0.42, baseY - h * 0.42);
-        ctx.lineTo(tx - w * 0.22, baseY - h * 0.45);
-        ctx.lineTo(tx - w * 0.56, baseY + 10);
-        ctx.lineTo(tx + w * 0.56, baseY + 10);
-        ctx.lineTo(tx + w * 0.22, baseY - h * 0.45);
-        ctx.lineTo(tx + w * 0.42, baseY - h * 0.42);
-        ctx.closePath();
-        ctx.fill();
-      }
+        if (tr.kind === 'broadleaf') {
+          ctx.fillRect(tx - w * 0.08, baseY - h * 0.45, w * 0.16, h * 0.55);
+          ctx.beginPath();
+          ctx.arc(tx, baseY - h * 0.65, w * 0.58, 0, Math.PI * 2);
+          ctx.arc(tx - w * 0.34, baseY - h * 0.48, w * 0.42, 0, Math.PI * 2);
+          ctx.arc(tx + w * 0.34, baseY - h * 0.48, w * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(tx, baseY - h);
+          ctx.lineTo(tx - w * 0.42, baseY - h * 0.42);
+          ctx.lineTo(tx - w * 0.22, baseY - h * 0.45);
+          ctx.lineTo(tx - w * 0.56, baseY + 10);
+          ctx.lineTo(tx + w * 0.56, baseY + 10);
+          ctx.lineTo(tx + w * 0.22, baseY - h * 0.45);
+          ctx.lineTo(tx + w * 0.42, baseY - h * 0.42);
+          ctx.closePath();
+          ctx.fill();
+        }
       });
-    }
 
-    // 6. Mid-Distance Animals (85m..165m) + Dust Particles
-    drawAnimalList(visibleAnimals.filter((a) => a.distance <= 165 && a.distance > 85 && !a.charging));
-
-    s.dustParticles.forEach((dp) => {
-      const p = this._projectPoint(dp.yaw, dp.pitch, dp.distance, true, 0, 2);
-      ctx.fillStyle = isThermalPass ? `rgba(255, 190, 120, ${dp.life * 0.45})` : `rgba(180, 168, 150, ${dp.life * 0.55})`;
-      ctx.beginPath();
-      ctx.arc(p.screenX, p.screenY, dp.size * p.scaleFactor, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // 7. Foreground Cover Bushes (procedural fallback only; cover logic in _update() stays active) & Swaying Reeds
-    if (!hasBgImage) {
       s.coverBushes.forEach((b) => {
         const relYaw = b.yaw - s.aimYaw * 1.28;
         if (Math.abs(relYaw) > fov * 0.78) return;
         const fgScale = clamp(86 / Math.max(30, b.dist || 80), 0.55, 2.35);
         const spread = 1 + Math.max(0, fgScale - 0.9) * 0.45;
         const bx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
-        const by = horizonY + 26 + fgScale * 26;
+        const by = this._projectGroundY(b.dist || 80);
         ctx.fillStyle = isThermalPass
           ? 'rgba(18, 15, 44, 0.88)'
           : s.isBird
@@ -2569,57 +2595,49 @@ export class HuntingGameEngine {
       });
     }
 
-    s.reeds.forEach((rd) => {
-      const relYaw = rd.yaw - s.aimYaw * 1.32;
-      if (Math.abs(relYaw) > fov * 0.78) return;
-      const fgScale = clamp(78 / Math.max(26, rd.dist || 72), 0.55, 2.4);
-      const spread = 1 + Math.max(0, fgScale - 0.9) * 0.48;
-      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
-      const ry = horizonY + 34 + fgScale * 30;
-      const swayX = (Math.sin(s.elapsed * 2.1 + rd.phase) * 8 + (s.windDir || 1) * 4) * fgScale;
-      ctx.strokeStyle = isThermalPass
-        ? 'rgba(62, 54, 120, 0.7)'
-        : s.isBird
-          ? 'rgba(185, 198, 125, 0.72)'
-          : 'rgba(130, 154, 174, 0.38)';
-      ctx.lineWidth = Math.max(1.2, 1.6 * fgScale);
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(rx + swayX * 0.5, ry - rd.h * 0.55 * fgScale, rx + swayX, ry - rd.h * fgScale);
-      ctx.stroke();
+    // True depth-sorted render queue: compare animal distance vs grass/reed/shrub distance
+    const queue = [];
+    visibleAnimals.forEach((a) => {
+      if (!hasBgImage && a.distance > 165 && !a.charging) return;
+      queue.push({ kind: 'animal', dist: a.charging ? 20 : a.distance, item: a });
     });
+    s.reeds.forEach((rd) => {
+      queue.push({ kind: 'foliage', dist: rd.dist || 72, item: rd });
+    });
+    queue.sort((a, b) => b.dist - a.dist);
 
-    // 8. Close / Charging Animals (<= 85m or charging) rendered in front of mid-cover
-    drawAnimalList(visibleAnimals.filter((a) => a.distance <= 85 || a.charging));
-
-    // 9. Ultra-Close Foreground Grass / Reed Strokes passing IN FRONT of animals (breaks sticker look)
-    ctx.save();
-    ctx.lineCap = 'round';
-    s.reeds.forEach((rd, idx) => {
-      if (idx % 2 !== 0) return;
-      const relYaw = rd.yaw - s.aimYaw * 1.48;
-      if (Math.abs(relYaw) > fov * 0.72) return;
-      const fgScale = clamp(68 / Math.max(24, (rd.dist || 68) * 0.85), 0.75, 2.5);
-      const spread = 1 + Math.max(0, fgScale - 0.85) * 0.52;
-      const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
-      const ry = Math.min(H - 12, horizonY + 86 + fgScale * 44);
-      const swayX = (Math.sin(s.elapsed * 2.3 + rd.phase) * 9 + (s.windDir || 1) * 5) * fgScale;
-      ctx.strokeStyle = isThermalPass
-        ? 'rgba(34, 28, 72, 0.65)'
-        : s.isBird
-          ? 'rgba(42, 74, 34, 0.62)'
-          : 'rgba(6, 14, 18, 0.78)';
-      ctx.lineWidth = Math.max(1.6, 2.1 * fgScale);
-      for (let b = -1; b <= 1; b++) {
-        const bx = rx + b * 6 * fgScale;
-        const bh = rd.h * (b === 0 ? 1.05 : 0.78) * fgScale;
-        ctx.beginPath();
-        ctx.moveTo(bx, ry);
-        ctx.quadraticCurveTo(bx + swayX * 0.45 + b * 4, ry - bh * 0.55, bx + swayX + b * 8, ry - bh);
-        ctx.stroke();
+    queue.forEach((entry) => {
+      if (entry.kind === 'animal') {
+        drawOneAnimal(entry.item);
+      } else {
+        drawFoliageTuft(entry.item);
       }
     });
-    ctx.restore();
+
+    // Dust particles on ground plane
+    s.dustParticles.forEach((dp) => {
+      const p = this._projectPoint(dp.yaw, dp.pitch, dp.distance, true, 0, 2);
+      ctx.fillStyle = isThermalPass ? `rgba(255, 190, 120, ${dp.life * 0.45})` : `rgba(180, 168, 150, ${dp.life * 0.55})`;
+      ctx.beginPath();
+      ctx.arc(p.screenX, p.screenY, dp.size * p.scaleFactor, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Draw deferred nocturnal eyeshine AFTER depth-sorted foliage so eyes glint subtly through dark grass/reeds
+    if (!isThermalPass && deferredEyeshine.length > 0) {
+      deferredEyeshine.forEach((e) => {
+        ctx.save();
+        ctx.globalAlpha = e.alpha;
+        ctx.shadowColor = e.col;
+        ctx.shadowBlur = 7;
+        ctx.fillStyle = e.col;
+        ctx.beginPath();
+        ctx.arc(e.x - e.sep * 0.45, e.y, e.r, 0, Math.PI * 2);
+        ctx.arc(e.x + e.sep * 0.45, e.y, e.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
 
     // Rain streaks overlay & fog/moonlight atmosphere modulation
     if (!isThermalPass && !s.isPractice && !s.isBird) {
@@ -2896,18 +2914,25 @@ export class HuntingGameEngine {
     // Diagonal depth foreshortening (side vs 3/4 view)
     const depthRatio = a.charging ? 0.55 : clamp(1 - Math.abs(a.velDist || 0) * 0.03, 0.78, 1.0);
 
-    // Perspective-scaled soft ground contact shadow unified with proj.groundY coordinate system
+    // Expanded perspective-scaled soft ground contact shadow unified with proj.groundY
     const alt = a.altitude || 0;
     const shadowY = proj.isGroundAnchored ? proj.groundY : y + (a.spec.footOffset || 18) * sc;
     const altFactor = clamp(1 - alt / 160, 0.2, 1.0);
-    const shadowRx = Math.max(8, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 23 : 15) * sc * altFactor * depthRatio);
-    const shadowRy = Math.max(2.2, 4.6 * sc * altFactor);
+    const shadowRx = Math.max(10, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 29 : 19) * sc * altFactor * depthRatio);
+    const shadowRy = Math.max(3.0, 6.0 * sc * altFactor);
     ctx.save();
+    // Soft outer penumbra + crisp inner contact core
     ctx.fillStyle = thermal
-      ? `rgba(10, 8, 34, ${0.24 * altFactor})`
-      : `rgba(0, 0, 0, ${0.42 * altFactor})`;
+      ? `rgba(10, 8, 34, ${0.26 * altFactor})`
+      : `rgba(0, 0, 0, ${0.34 * altFactor})`;
     ctx.beginPath();
-    ctx.ellipse(x, shadowY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, shadowY, shadowRx * 1.18, shadowRy * 1.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = thermal
+      ? `rgba(8, 6, 26, ${0.32 * altFactor})`
+      : `rgba(0, 0, 0, ${0.52 * altFactor})`;
+    ctx.beginPath();
+    ctx.ellipse(x, shadowY, shadowRx * 0.78, shadowRy * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -2945,10 +2970,15 @@ export class HuntingGameEngine {
       const spTopLocalY = localBottomY - spH;
       const spCenterY = y + bounceY + spTopLocalY + spH * 0.5;
 
+      const sRef = this.session;
       if (thermal) {
         ctx.filter = 'contrast(1.9) saturate(3.2) sepia(1) hue-rotate(-32deg) brightness(1.45)';
         ctx.shadowColor = a.spec.thermalColor;
         ctx.shadowBlur = thermalTier === 3 ? 22 : 14;
+      } else if (sRef && !sRef.isBird && !sRef.isPractice) {
+        // Moonlit nocturnal color-temperature tint (brightness 0.55~0.68, saturate 0.75, hue-rotate -5deg)
+        const distBright = clamp(0.68 - ((a.distance - 40) / 300) * 0.13, 0.55, 0.68);
+        ctx.filter = `brightness(${distBright.toFixed(2)}) saturate(0.75) hue-rotate(-5deg)`;
       }
       if (a.spec.airborne && a.birdState === 'airborne') {
         const glideTilt = Math.sin(a.gaitPhase * 0.7) * 0.08;
@@ -2958,8 +2988,8 @@ export class HuntingGameEngine {
       ctx.filter = 'none';
       ctx.restore();
 
-      // Nocturnal Eyeshine on real 2.5D sprite (Thermal OFF + Night + 40~130m, per-species calibrated eye anchor)
-      const sRef = this.session;
+      // Return calibrated nocturnal Eyeshine descriptor to render AFTER depth-sorted grass/reeds
+      let eyeDescriptor = null;
       if (!thermal && sRef && !sRef.isPractice && !sRef.isBird && !a.charging && a.distance >= 40 && a.distance <= 130) {
         const spriteEyeNorm = {
           boar: { nx: 0.82, ny: 0.34, col: '#ffae42' },
@@ -2977,16 +3007,14 @@ export class HuntingGameEngine {
           const eyeSep = Math.max(2.0, 2.5 * sc);
           const flicker = 0.65 + 0.35 * Math.sin(sRef.elapsed * 3.4 + a.phase);
           const eyeR = clamp(1.35 * sc, 1.0, 2.1);
-          ctx.save();
-          ctx.globalAlpha = clamp(flicker * (1 - (a.distance - 40) / 130), 0.3, 0.94);
-          ctx.shadowColor = em.col;
-          ctx.shadowBlur = 7;
-          ctx.fillStyle = em.col;
-          ctx.beginPath();
-          ctx.arc(eyeX - eyeSep * 0.45, eyeY, eyeR, 0, Math.PI * 2);
-          ctx.arc(eyeX + eyeSep * 0.45, eyeY, eyeR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          eyeDescriptor = {
+            x: eyeX,
+            y: eyeY,
+            sep: eyeSep,
+            r: eyeR,
+            col: em.col,
+            alpha: clamp(flicker * (1 - (a.distance - 40) / 130), 0.3, 0.94)
+          };
         }
       }
 
@@ -3017,7 +3045,7 @@ export class HuntingGameEngine {
         }
         ctx.restore();
       }
-      return;
+      return eyeDescriptor;
     }
 
     const fill = a.hitFlash > 0

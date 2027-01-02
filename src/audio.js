@@ -1505,6 +1505,50 @@ class SoundEngine {
     osc.stop(now + 0.31);
   }
 
+  // Short electronic FLIR sensor check beep for Stage 2 night intro (iOS Safari safe)
+  playThermalCheckBeep() {
+    if (!this._canPlaySfx()) return;
+    try {
+      const ctx = this._ensureContext();
+      if (!ctx || !this._reserveVoice(0.24)) return;
+      const now = ctx.currentTime;
+      [0, 0.1].forEach((off, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(idx === 0 ? 1180 : 1560, now + off);
+        g.gain.setValueAtTime(0.11, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.075);
+        osc.connect(g).connect(this.sfxBus);
+        osc.start(now + off);
+        osc.stop(now + off + 0.085);
+      });
+    } catch {}
+  }
+
+  // Subtle hunting dog sniff & breath for Stage 3 night intro (iOS Safari safe)
+  playDogSniff() {
+    if (!this._canPlaySfx()) return;
+    try {
+      const ctx = this._ensureContext();
+      if (!ctx || !this._reserveVoice(0.32)) return;
+      const now = ctx.currentTime;
+      [0, 0.13].forEach((off) => {
+        const src = ctx.createBufferSource();
+        src.buffer = this._createNoiseBuffer(ctx, 0.085, 1.6);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1480, now + off);
+        bp.Q.setValueAtTime(1.5, now + off);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.14, now + off);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.085);
+        src.connect(bp).connect(g).connect(this.sfxBus);
+        src.start(now + off);
+      });
+    } catch {}
+  }
+
   // Clean optics confirmation chime for non-lethal protected species observation
   playObserveSuccess() {
     if (!this._canPlaySfx()) return;

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles/main.css?v=2.12.1" />
+  <link rel="stylesheet" href="./styles/main.css?v=2.13.0" />
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -361,6 +361,37 @@
         <canvas id="game-canvas" class="game-canvas"></canvas>
         <div id="threat-vignette" class="threat-vignette hidden"></div>
         <div id="damage-flash" class="damage-flash hidden"></div>
+
+        <!-- 1st-Person Night Equipment Check Intro Overlay (Main Night Game only) -->
+        <div id="hud-intro-overlay" class="hud-intro-overlay hidden" role="status" aria-live="polite">
+          <button id="btn-intro-skip" class="intro-skip-mini" type="button">건너뛰기 ✕</button>
+          <div id="intro-lens-glow" class="intro-lens-glow hidden" aria-hidden="true"></div>
+          <div class="intro-card">
+            <div class="intro-step-row mono">
+              <span id="intro-step-tag" class="intro-step-tag">CHECK 1/3</span>
+              <span id="intro-zone-tag" class="intro-zone-tag">야간 작전 진입</span>
+            </div>
+            <div id="intro-title" class="intro-title">총기 · 장탄 점검</div>
+            <div id="intro-detail" class="intro-detail mono">레밍턴 · 풍산 · 5발 장전</div>
+            <div class="intro-progress-track">
+              <div id="intro-progress-fill" class="intro-progress-fill"></div>
+            </div>
+            <div class="intro-tap-hint">화면을 터치하면 즉시 작전을 시작합니다</div>
+          </div>
+          <div id="intro-dog-sil" class="intro-dog-sil hidden" aria-hidden="true">
+            <svg viewBox="0 0 120 74" width="98" height="60" xmlns="http://www.w3.org/2000/svg">
+              <ellipse cx="48" cy="44" rx="26" ry="13" fill="rgba(53,208,127,0.22)" stroke="#35d07f" stroke-width="1.6"/>
+              <circle cx="80" cy="28" r="10.5" fill="rgba(53,208,127,0.24)" stroke="#35d07f" stroke-width="1.6"/>
+              <polygon points="74,20 78,9 84,18" fill="#35d07f"/>
+              <line x1="30" y1="54" x2="26" y2="68" stroke="#35d07f" stroke-width="3" stroke-linecap="round"/>
+              <line x1="42" y1="55" x2="44" y2="68" stroke="#35d07f" stroke-width="3" stroke-linecap="round"/>
+              <line x1="62" y1="54" x2="60" y2="68" stroke="#35d07f" stroke-width="3" stroke-linecap="round"/>
+              <line x1="72" y1="52" x2="77" y2="68" stroke="#35d07f" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="96" cy="26" r="9" fill="none" stroke="#35d07f" stroke-width="1.3" stroke-dasharray="3 3"/>
+            </svg>
+            <span class="mono">K9 READY</span>
+          </div>
+        </div>
 
         <!-- Boar Charge Threat Banner -->
         <div id="charge-banner" class="charge-banner hidden">
@@ -717,6 +748,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/app.js?v=2.12.1"></script>
+  <script type="module" src="./src/app.js?v=2.13.0"></script>
 </body>
 </html>

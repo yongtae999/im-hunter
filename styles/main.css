@@ -2839,3 +2839,141 @@ html, body {
   font-size: 10.5px;
   color: var(--text-muted);
 }
+
+/* v2.13.0: 1st-Person Night Equipment Check Intro Overlay */
+.hud-intro-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  background: radial-gradient(circle at 50% 45%, rgba(8, 16, 20, 0.42) 0%, rgba(3, 7, 10, 0.82) 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: opacity 0.28s ease;
+}
+
+.hud-intro-overlay.fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-skip-mini {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  background: rgba(11, 20, 24, 0.86);
+  border: 1px solid rgba(164, 198, 188, 0.36);
+  color: #cfe0dc;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 34;
+  touch-action: manipulation;
+}
+
+.intro-lens-glow {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(53, 208, 127, 0.52);
+  background: radial-gradient(circle, rgba(53, 208, 127, 0.22) 0%, rgba(255, 160, 60, 0.08) 48%, transparent 72%);
+  box-shadow: 0 0 40px rgba(53, 208, 127, 0.32);
+  pointer-events: none;
+  animation: introLensPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes introLensPulse {
+  from { transform: scale(0.94); opacity: 0.65; }
+  to { transform: scale(1.06); opacity: 1; }
+}
+
+.intro-card {
+  position: relative;
+  z-index: 33;
+  width: min(306px, 86%);
+  background: rgba(9, 17, 21, 0.9);
+  border: 1px solid rgba(53, 208, 127, 0.42);
+  border-radius: 14px;
+  padding: 14px 16px;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+.intro-step-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+
+.intro-step-tag {
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.intro-zone-tag {
+  color: var(--text-muted);
+}
+
+.intro-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.intro-detail {
+  font-size: 12px;
+  color: #a8f0c8;
+  margin-top: 4px;
+}
+
+.intro-progress-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 179, 206, 0.16);
+  overflow: hidden;
+  margin-top: 10px;
+}
+
+.intro-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #27a866, #6ef0aa);
+}
+
+.intro-tap-hint {
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+.intro-dog-sil {
+  position: absolute;
+  right: 16px;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  pointer-events: none;
+  z-index: 33;
+}
+
+.hud-fire-btn.intro-locked {
+  opacity: 0.45;
+  filter: grayscale(0.4);
+}

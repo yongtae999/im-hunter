@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.12.1';
-import { formatWon } from './state.js?v=2.12.1';
-import { triggerHaptic } from './haptics.js?v=2.12.1';
-import { assets } from './assetsLoader.js?v=2.12.1';
+import { sound } from './audio.js?v=2.13.0';
+import { formatWon } from './state.js?v=2.13.0';
+import { triggerHaptic } from './haptics.js?v=2.13.0';
+import { assets } from './assetsLoader.js?v=2.13.0';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -58,7 +58,16 @@ export class HuntingGameEngine {
       jogRight: document.getElementById('jog-right'),
       btnReload: document.getElementById('btn-reload'),
       btnFire: document.getElementById('btn-fire'),
-      btnRetreat: document.getElementById('btn-game-retreat')
+      btnRetreat: document.getElementById('btn-game-retreat'),
+      introOverlay: document.getElementById('hud-intro-overlay'),
+      introSkipBtn: document.getElementById('btn-intro-skip'),
+      introLensGlow: document.getElementById('intro-lens-glow'),
+      introStepTag: document.getElementById('intro-step-tag'),
+      introZoneTag: document.getElementById('intro-zone-tag'),
+      introTitle: document.getElementById('intro-title'),
+      introDetail: document.getElementById('intro-detail'),
+      introProgressFill: document.getElementById('intro-progress-fill'),
+      introDogSil: document.getElementById('intro-dog-sil')
     };
 
     this.running = false;
@@ -71,6 +80,7 @@ export class HuntingGameEngine {
     this._resizeObserver = null;
     this._activeFirePointerId = null;
     this._lastFireTs = 0;
+    this._postIntroFireLockUntil = 0;
     this.viewW = 0;
     this.viewH = 0;
     this.lastLoopError = null;
@@ -138,6 +148,7 @@ export class HuntingGameEngine {
       this.dragPointerId = null;
 
       if (wasQuickTap && this.running && !this.paused && this.session && this.state.settings.doubleTapFire) {
+        if (this.session.intro?.active || performance.now() < this._postIntroFireLockUntil) return;
         const now = performance.now();
         if (now - this._lastTapTime <= 300) {
           this._lastTapTime = 0;
@@ -152,6 +163,16 @@ export class HuntingGameEngine {
     };
     this.canvas.addEventListener('pointerup', stopDrag);
     this.canvas.addEventListener('pointercancel', stopDrag);
+
+    // 1-tap skip on equipment check intro overlay or top-right mini skip button (with post-skip misfire guard)
+    const handleIntroSkip = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._skipNightIntro();
+    };
+    this.els.introOverlay?.addEventListener('pointerdown', handleIntroSkip);
+    this.els.introSkipBtn?.addEventListener('pointerdown', handleIntroSkip);
+    this.els.introSkipBtn?.addEventListener('click', handleIntroSkip);
 
     const bindTap = (el, fn) => {
       if (!el) return;
@@ -373,6 +394,40 @@ export class HuntingGameEngine {
     this.jogState = { up: false, down: false, left: false, right: false };
     this._lastTapTime = 0;
 
+    // Dynamic 3-stage 1st-person equipment check intro (Night Main Game ONLY)
+    const hasThermal = Boolean(thermalGear);
+    const hasDog = Boolean(dogGear);
+    const introStages = (!isPractice && !isBird)
+      ? [
+          {
+            key: 'weapon',
+            duration: 0.95,
+            stepTag: 'CHECK 1/3',
+            title: '총기 · 장탄 점검',
+            detail: `${weapon.name} · ${ammo.name} · ${initialMag}발 장전`
+          },
+          {
+            key: 'thermal',
+            duration: hasThermal ? 0.95 : 0.70,
+            stepTag: 'CHECK 2/3',
+            title: hasThermal ? '열화상 센서 점검' : '야간 암적응 대기',
+            detail: hasThermal
+              ? `${thermalGear.name} · 탐지 ${thermalGear.rangeMeters}m · 배터리 100%`
+              : `열화상 미장착 · 기본 야간 시야 ${Math.round(this.balance.visionAndDetection.baseNightVisionMeters * (env.weather.visionMult || 1) * (env.moon.visionMult || 1))}m`
+          },
+          {
+            key: 'dog',
+            duration: hasDog ? 0.95 : 0.70,
+            stepTag: 'CHECK 3/3',
+            title: hasDog ? '수렵견 탐지 대기' : '단독 야간 정찰',
+            detail: hasDog
+              ? `${dogGear.name} 동반 · 핑 ${dogGear.pingIntervalSec}초 주기`
+              : '수렵견 미동반 · 기본 레이더 12초 주기'
+          }
+        ]
+      : [];
+    const introTotalDur = introStages.reduce((acc, st) => acc + st.duration, 0);
+
     this.session = {
       mode,
       isPractice,
@@ -384,6 +439,18 @@ export class HuntingGameEngine {
       thermalGear,
       dogGear,
       env,
+      intro: (!isPractice && !isBird)
+        ? {
+            active: true,
+            fading: false,
+            fadeTimer: 0,
+            fadeDur: 0.3,
+            elapsed: 0,
+            totalDur: introTotalDur,
+            stageIdx: -1,
+            stages: introStages
+          }
+        : { active: false, fading: false, stages: [] },
       thermalBattery: 100,
       buffs,
       usedConsumables,
@@ -486,6 +553,15 @@ export class HuntingGameEngine {
     this.els.threatVignette.classList.add('hidden');
     this.els.damageFlash.classList.add('hidden');
     this.els.chargeBanner.classList.add('hidden');
+    if (this.session.intro?.active) {
+      this.session.aimPitch = -14;
+      this.els.introOverlay?.classList.remove('hidden', 'fading');
+      this.els.btnFire?.classList.add('intro-locked');
+      this._enterIntroStage(0);
+    } else {
+      this.els.introOverlay?.classList.add('hidden', 'fading');
+      this.els.btnFire?.classList.remove('intro-locked');
+    }
     this._syncStaticHud();
     this._resizeCanvas();
 
@@ -588,7 +664,61 @@ export class HuntingGameEngine {
     this.els.damageFlash.classList.add('hidden');
     this.els.chargeBanner.classList.add('hidden');
     this.els.targetInfo.classList.add('hidden');
+    this.els.introOverlay?.classList.add('hidden', 'fading');
+    this.els.introLensGlow?.classList.add('hidden');
+    this.els.introDogSil?.classList.add('hidden');
+    this.els.btnFire?.classList.remove('intro-locked');
     if (this.els.moveDelta) this.els.moveDelta.classList.add('hidden');
+  }
+
+  _enterIntroStage(idx) {
+    const s = this.session;
+    if (!s || !s.intro || !s.intro.active) return;
+    const st = s.intro.stages[idx];
+    if (!st) return;
+    s.intro.stageIdx = idx;
+
+    this._setText(this.els.introStepTag, st.stepTag);
+    this._setText(this.els.introZoneTag, s.map?.name || '야간 출동');
+    this._setText(this.els.introTitle, st.title);
+    this._setText(this.els.introDetail, st.detail);
+
+    this.els.introLensGlow?.classList.toggle('hidden', !(st.key === 'thermal' && Boolean(s.thermalGear)));
+    this.els.introDogSil?.classList.toggle('hidden', !(st.key === 'dog' && Boolean(s.dogGear)));
+
+    // Safe iOS Safari audio cues for each check stage
+    try {
+      if (st.key === 'weapon') {
+        sound.playReload(0.7, false);
+      } else if (st.key === 'thermal' && s.thermalGear) {
+        sound.playThermalCheckBeep();
+      } else if (st.key === 'dog' && s.dogGear) {
+        sound.playDogSniff();
+      }
+    } catch {}
+  }
+
+  _finishNightIntro(withMisfireGuard = false) {
+    const s = this.session;
+    if (!s || !s.intro || !s.intro.active) return;
+    s.intro.active = false;
+    s.intro.fading = false;
+    s.aimPitch = 0;
+    this.els.introOverlay?.classList.add('hidden');
+    this.els.introOverlay?.classList.remove('fading');
+    this.els.introLensGlow?.classList.add('hidden');
+    this.els.introDogSil?.classList.add('hidden');
+    this.els.btnFire?.classList.remove('intro-locked');
+    this._lastTapTime = 0;
+    if (withMisfireGuard) {
+      this._postIntroFireLockUntil = performance.now() + 380;
+    }
+  }
+
+  _skipNightIntro() {
+    if (!this.session?.intro?.active) return;
+    try { sound.playClick(); } catch {}
+    this._finishNightIntro(true);
   }
 
   _syncStaticHud() {
@@ -1150,6 +1280,7 @@ export class HuntingGameEngine {
   fire() {
     const s = this.session;
     if (!s || !this.running) return;
+    if (s.intro?.active || performance.now() < this._postIntroFireLockUntil) return;
     if (s.reloading || s.fireCooldown > 0) return;
 
     if (s.mag <= 0) {
@@ -1453,6 +1584,50 @@ export class HuntingGameEngine {
 
   _update(dt) {
     const s = this.session;
+
+    // 1st-Person Night Equipment Check Intro: freeze s.timeLeft & DOG pingTimer until intro completes or is skipped
+    if (s.intro && s.intro.active) {
+      if (s.intro.fading) {
+        s.intro.fadeTimer += dt;
+        const tFade = clamp(s.intro.fadeTimer / s.intro.fadeDur, 0, 1);
+        s.aimPitch = -4 * (1 - tFade);
+        if (s.intro.fadeTimer >= s.intro.fadeDur) {
+          this._finishNightIntro(false);
+        }
+      } else {
+        s.intro.elapsed += dt;
+        const pct = clamp(s.intro.elapsed / Math.max(0.1, s.intro.totalDur), 0, 1) * 100;
+        if (this.els.introProgressFill) {
+          this.els.introProgressFill.style.width = `${pct.toFixed(1)}%`;
+        }
+
+        // Camera look-down during Stage 1 weapon check, smoothly rising toward horizon in Stage 2/3
+        const targetPitch = s.intro.stageIdx === 0 ? -12 : s.intro.stageIdx === 1 ? -6 : -3;
+        s.aimPitch += (targetPitch - s.aimPitch) * Math.min(1, dt * 6);
+
+        let accum = 0;
+        let activeIdx = s.intro.stages.length - 1;
+        for (let i = 0; i < s.intro.stages.length; i++) {
+          accum += s.intro.stages[i].duration;
+          if (s.intro.elapsed < accum) {
+            activeIdx = i;
+            break;
+          }
+        }
+        if (activeIdx !== s.intro.stageIdx) {
+          this._enterIntroStage(activeIdx);
+        }
+
+        if (s.intro.elapsed >= s.intro.totalDur) {
+          s.intro.fading = true;
+          s.intro.fadeTimer = 0;
+          this.els.introOverlay?.classList.add('fading');
+        }
+      }
+      this._updateHudDynamic();
+      return;
+    }
+
     // Brief 26~38ms hitstop on target impact for crisp tactile feel
     if (s.hitstopTimer > 0) {
       s.hitstopTimer = Math.max(0, s.hitstopTimer - dt);

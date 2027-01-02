@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.14.0';
-import { formatWon } from './state.js?v=2.14.0';
-import { triggerHaptic } from './haptics.js?v=2.14.0';
-import { assets } from './assetsLoader.js?v=2.14.0';
+import { sound } from './audio.js?v=2.14.1';
+import { formatWon } from './state.js?v=2.14.1';
+import { triggerHaptic } from './haptics.js?v=2.14.1';
+import { assets } from './assetsLoader.js?v=2.14.1';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -2737,14 +2737,17 @@ export class HuntingGameEngine {
     }
 
     // True depth-sorted render queue: compare animal distance vs grass/reed/shrub distance
+    // Skip night foliage sprites in daytime birdMode so orchard_day / riverside_day stay clean
     const queue = [];
     visibleAnimals.forEach((a) => {
       if (!hasBgImage && a.distance > 165 && !a.charging) return;
       queue.push({ kind: 'animal', dist: a.charging ? 20 : a.distance, item: a });
     });
-    s.reeds.forEach((rd) => {
-      queue.push({ kind: 'foliage', dist: rd.dist || 72, item: rd });
-    });
+    if (!s.isBird) {
+      s.reeds.forEach((rd) => {
+        queue.push({ kind: 'foliage', dist: rd.dist || 72, item: rd });
+      });
+    }
     queue.sort((a, b) => b.dist - a.dist);
 
     queue.forEach((entry) => {
@@ -3056,26 +3059,30 @@ export class HuntingGameEngine {
     const depthRatio = a.charging ? 0.55 : clamp(1 - Math.abs(a.velDist || 0) * 0.03, 0.78, 1.0);
 
     // Expanded perspective-scaled soft ground contact shadow unified with proj.groundY
+    // Hide contact shadow for airborne / flying birds (keep for night ground animals & landed birds)
     const alt = a.altitude || 0;
-    const shadowY = proj.isGroundAnchored ? proj.groundY : y + (a.spec.footOffset || 18) * sc;
-    const altFactor = clamp(1 - alt / 160, 0.2, 1.0);
-    const shadowRx = Math.max(10, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 29 : 19) * sc * altFactor * depthRatio);
-    const shadowRy = Math.max(3.0, 6.0 * sc * altFactor);
-    ctx.save();
-    // Soft outer penumbra + crisp inner contact core
-    ctx.fillStyle = thermal
-      ? `rgba(10, 8, 34, ${0.26 * altFactor})`
-      : `rgba(0, 0, 0, ${0.34 * altFactor})`;
-    ctx.beginPath();
-    ctx.ellipse(x, shadowY, shadowRx * 1.18, shadowRy * 1.22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = thermal
-      ? `rgba(8, 6, 26, ${0.32 * altFactor})`
-      : `rgba(0, 0, 0, ${0.52 * altFactor})`;
-    ctx.beginPath();
-    ctx.ellipse(x, shadowY, shadowRx * 0.78, shadowRy * 0.72, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const isAirborneEntity = Boolean(
+      !proj.isGroundAnchored ||
+      a.birdState === 'airborne' ||
+      alt > 0 ||
+      (this.session?.isBird && a.birdState !== 'landed' && a.birdState !== 'alert')
+    );
+    if (!isAirborneEntity) {
+      const shadowY = proj.groundY;
+      const shadowRx = Math.max(10, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 29 : 19) * sc * depthRatio);
+      const shadowRy = Math.max(3.0, 6.0 * sc);
+      ctx.save();
+      // Soft outer penumbra + crisp inner contact core
+      ctx.fillStyle = thermal ? 'rgba(10, 8, 34, 0.26)' : 'rgba(0, 0, 0, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(x, shadowY, shadowRx * 1.18, shadowRy * 1.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = thermal ? 'rgba(8, 6, 26, 0.32)' : 'rgba(0, 0, 0, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(x, shadowY, shadowRx * 0.78, shadowRy * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(x, y + bounceY);

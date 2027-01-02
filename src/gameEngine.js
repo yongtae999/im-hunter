@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.13.1';
-import { formatWon } from './state.js?v=2.13.1';
-import { triggerHaptic } from './haptics.js?v=2.13.1';
-import { assets } from './assetsLoader.js?v=2.13.1';
+import { sound } from './audio.js?v=2.14.0';
+import { formatWon } from './state.js?v=2.14.0';
+import { triggerHaptic } from './haptics.js?v=2.14.0';
+import { assets } from './assetsLoader.js?v=2.14.0';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -433,6 +433,11 @@ export class HuntingGameEngine {
       isPractice,
       isBird,
       map,
+      birdBg: isBird
+        ? ((birdCfg.dayBackgrounds && birdCfg.dayBackgrounds.length > 0)
+            ? birdCfg.dayBackgrounds[Math.floor(Math.random() * birdCfg.dayBackgrounds.length)]
+            : { id: 'bird_orchard', label: '과수원 개활지' })
+        : null,
       practiceSpecies: practiceSpecies || 'boar',
       weapon,
       ammo,
@@ -503,9 +508,9 @@ export class HuntingGameEngine {
       detectionsRecorded: 0,
       injuries: 0,
       captures: { boar: 0, water_deer: 0, magpie: 0, male_pheasant: 0, cormorant: 0 },
-      protectedCaptures: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 },
+      protectedCaptures: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0, egret: 0 },
       protectedKillCount: 0,
-      observedProtected: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0 },
+      observedProtected: { deer: 0, raccoon_dog: 0, leopard_cat: 0, badger: 0, egret: 0 },
       observedCount: 0,
       rareBoarCaptures: 0,
       rareBoarSeen: 0,
@@ -614,11 +619,29 @@ export class HuntingGameEngine {
       isSnag: (theme === 'alpine_rock' || theme === 'deep_forest') && i % 4 === 0
     }));
 
-    const reedCount = theme === 'highland_ridge' ? 32 : (theme === 'volcanic_oreum' || theme === 'day_hills') ? 22 : 12;
+    const pickFoliageType = (th) => {
+      const r = Math.random();
+      if (th === 'highland_ridge' || th === 'volcanic_oreum') {
+        return r < 0.64 ? 'silver_grass' : (r < 0.86 ? 'bush_low' : 'fern_shrub');
+      }
+      if (th === 'deep_forest') {
+        return r < 0.64 ? 'fern_shrub' : (r < 0.88 ? 'bush_low' : 'silver_grass');
+      }
+      if (th === 'day_hills') {
+        return r < 0.45 ? 'silver_grass' : (r < 0.80 ? 'bush_low' : 'fern_shrub');
+      }
+      // alpine_rock (북한산) & valley_crag (치악산): balanced mix
+      return r < 0.36 ? 'bush_low' : (r < 0.68 ? 'silver_grass' : 'fern_shrub');
+    };
+
+    const reedCount = theme === 'highland_ridge' ? 28 : theme === 'volcanic_oreum' ? 24 : theme === 'day_hills' ? 14 : 20;
     const reeds = Array.from({ length: reedCount }, (_, i) => ({
       yaw: ((i / reedCount) - 0.5) * span + randRange(-3, 3),
       h: randRange(26, 52),
-      phase: Math.random() * Math.PI * 2
+      phase: Math.random() * Math.PI * 2,
+      foliageId: pickFoliageType(theme),
+      flipX: Math.random() < 0.5,
+      widthScale: randRange(0.85, 1.32)
     }));
 
     const coverBushes = Array.from({ length: 16 }, (_, i) => ({
@@ -628,7 +651,7 @@ export class HuntingGameEngine {
       dist: randRange(45, 130)
     }));
 
-    const reedsWithDist = reeds.map((r) => ({ ...r, dist: randRange(32, 165), blades: Math.floor(randRange(4, 8)) }));
+    const reedsWithDist = reeds.map((r) => ({ ...r, dist: randRange(34, 165), blades: Math.floor(randRange(4, 8)) }));
     const rocksWithDist = rocks.map((r) => ({ ...r, dist: randRange(80, 210) }));
 
     return { midTrees, rocks: rocksWithDist, reeds: reedsWithDist, coverBushes };
@@ -728,7 +751,7 @@ export class HuntingGameEngine {
     this.els.zoneName.textContent = s.isPractice
       ? `${this.balance.animals[s.practiceSpecies].name} 집중 연습 (무료 탄약)`
       : s.isBird
-        ? '주간 개활지 · 까치/수꿩 포획'
+        ? `주간 ${s.birdBg?.label || '개활지'} · 유해조류 포획`
         : `${s.map.name} · ${s.map.region}`;
     this.els.weaponName.textContent = `${s.weapon.name} · ${s.isPractice ? '연습탄' : s.ammo.name}`;
 
@@ -841,13 +864,15 @@ export class HuntingGameEngine {
 
     if (s.isBird) {
       const w = this.balance.birdMode.speciesWeights;
-      const wMag = w.magpie || 40;
-      const wPhe = w.male_pheasant || 30;
-      const wCor = w.cormorant || 30;
-      const roll = Math.random() * (wMag + wPhe + wCor);
+      const wMag = w.magpie || 36;
+      const wPhe = w.male_pheasant || 26;
+      const wCor = w.cormorant || 24;
+      const wEgr = w.egret || 14;
+      const roll = Math.random() * (wMag + wPhe + wCor + wEgr);
       if (roll < wMag) return 'magpie';
       if (roll < wMag + wPhe) return 'male_pheasant';
-      return 'cormorant';
+      if (roll < wMag + wPhe + wCor) return 'cormorant';
+      return 'egret';
     }
 
     // Main Game (Night): ~20% protected non-permitted species (including badger), 80% water_deer & boar
@@ -898,6 +923,9 @@ export class HuntingGameEngine {
     const isRareBoar = !s.isPractice && !s.isBird && speciesId === 'boar' && Math.random() < (this.balance.gameplay.rareBoarChance ?? 0.16);
     const zoneHpMult = !s.isPractice && !s.isBird ? (s.map.scaling?.hpMult ?? 1.0) : 1.0;
     const maxHpVal = Math.round((spec.hp + (isRareBoar ? 35 : 0)) * zoneHpMult);
+    const startAirborneBird = isBirdEntity && (Math.random() < 0.68 || speciesId === 'cormorant' || speciesId === 'egret');
+    const initFlightY = randRange(0.14, 0.50);
+    const flightModes = ['wave', 'turn', 'glide_burst'];
     const animal = {
       uid: Math.random().toString(36).slice(2, 8),
       speciesId,
@@ -910,7 +938,12 @@ export class HuntingGameEngine {
       yaw: typeof preset?.yaw === 'number' ? preset.yaw : randRange(-halfSpan, halfSpan),
       pitch: basePitchVal,
       basePitch: basePitchVal,
-      altitude: isBirdEntity ? 0 : (spec.airborne ? randRange(36, 74) : 0),
+      altitude: startAirborneBird ? randRange(42, 110) : (isBirdEntity ? 0 : (spec.airborne ? randRange(36, 74) : 0)),
+      flightYFrac: initFlightY,
+      flightBaseY: initFlightY,
+      flightMode: flightModes[Math.floor(Math.random() * flightModes.length)],
+      flightModeTimer: randRange(1.6, 3.0),
+      flightSpeedMult: 1.0,
       distance: dist,
       dir,
       velDist: randRange(-7.5, 7.5) * (s.buffs?.approachSpeedMult || 1.0), // Diagonal depth approach/retreat velocity (m/s)
@@ -919,18 +952,18 @@ export class HuntingGameEngine {
       aiTimer: randRange(2.4, 5.2),
       stepAudioTimer: randRange(1.6, 3.2),
       offscreenAudioCooldown: randRange(3.5, 6.5),
-      pose: 'walk',
+      pose: startAirborneBird ? 'flee' : 'walk',
       idleTimer: randRange(4.0, 8.5),
       gaitPhase: Math.random() * Math.PI * 2,
       fleeing: false,
       fleeTimer: 0,
       charging: false,
       chargeTimer: 0,
-      birdState: isBirdEntity ? 'landed' : null,
+      birdState: isBirdEntity ? (startAirborneBird ? 'airborne' : 'landed') : null,
       birdStateTimer: isBirdEntity
         ? randRange(
-            (this.balance.birdMode.landedDurationSec?.[0] || 7.5),
-            (this.balance.birdMode.landedDurationSec?.[1] || 12.5)
+            (this.balance.birdMode.landedDurationSec?.[0] || 5.0),
+            (this.balance.birdMode.landedDurationSec?.[1] || 8.5)
           )
         : 0,
       zigzagTimer: spec.zigzagIntervalSec ? randRange(0.7, spec.zigzagIntervalSec) : 0,
@@ -1189,15 +1222,17 @@ export class HuntingGameEngine {
 
   _getHorizonY() {
     const s = this.session;
-    return this.viewH * 0.55 + (s ? s.aimPitch * (this.viewH * 0.0085) : 0);
+    const baseFrac = s?.isBird ? 0.62 : 0.55;
+    return this.viewH * baseFrac + (s ? s.aimPitch * (this.viewH * 0.0085) : 0);
   }
 
   _projectGroundY(distance) {
     const s = this.session;
-    const horizonY = Math.max(this.viewH * 0.55, this._getHorizonY());
+    const baseFrac = s?.isBird ? 0.62 : 0.55;
+    const horizonY = Math.max(this.viewH * baseFrac, this._getHorizonY());
     const floorMaxY = this.viewH * 0.90;
     const zoomMult = s.zoomed ? 1.24 : 1.0;
-    // Map distance (24m..560m) proportionally across 55% (far horizon) ~ 90% (near ground plane)
+    // Map distance (24m..560m) proportionally across 55% (or 62% day bird) ~ 90% (near ground plane)
     const invNear = 1 / 26;
     const invFar = 1 / 520;
     const invCur = 1 / clamp(distance, 26, 520);
@@ -1225,9 +1260,11 @@ export class HuntingGameEngine {
   }
 
   _projectAnimal(animal) {
-    const isGroundAnchored = !animal.spec.airborne || animal.birdState === 'landed' || animal.birdState === 'alert' || animal.birdState === 'airborne';
+    const s = this.session;
+    const isDayAirborneBird = Boolean(s?.isBird && animal.spec.airborne && animal.birdState === 'airborne');
+    const isGroundAnchored = !isDayAirborneBird && (!animal.spec.airborne || animal.birdState === 'landed' || animal.birdState === 'alert');
     const footOff = animal.spec.footOffset || 18;
-    const alt = animal.altitude || 0;
+    const alt = isDayAirborneBird ? 0 : (animal.altitude || 0);
     const groundY = this._projectGroundY(animal.distance);
     const pt = this._projectPoint(
       animal.yaw,
@@ -1237,11 +1274,21 @@ export class HuntingGameEngine {
       alt,
       footOff
     );
+    if (isDayAirborneBird) {
+      // Map daytime bird flight Y cleanly across upper 8% ~ 58% of viewport height (above 62% horizon)
+      const pitchShift = s ? s.aimPitch * (this.viewH * 0.0085) : 0;
+      const yFrac = clamp(animal.flightYFrac ?? 0.30, 0.08, 0.58);
+      pt.screenY = clamp(yFrac * this.viewH + pitchShift, this.viewH * 0.08, this.viewH * 0.58);
+      // Stronger far-distance perspective shrink for daytime airborne birds
+      const farShrink = animal.distance > 105 ? clamp(105 / animal.distance, 0.52, 1.0) : 1.0;
+      pt.scaleFactor *= farShrink;
+    }
+    const tightMult = s?.isBird && animal.birdState === 'airborne' ? 0.86 : 1.0;
     return {
       ...pt,
       groundY,
       isGroundAnchored,
-      hitRadius: animal.spec.baseHitRadius * pt.scaleFactor
+      hitRadius: animal.spec.baseHitRadius * pt.scaleFactor * tightMult
     };
   }
 
@@ -1342,13 +1389,28 @@ export class HuntingGameEngine {
     s.recoilX += randRange(-kick * 0.28, kick * 0.28);
     s.aimPitch = clamp(s.aimPitch + kick * 0.055, -22, 26);
 
-    // Nearby animals react to gunfire
+    // Nearby animals react to gunfire (including daytime bird scatter: alarm/flee rapid climb & outward burst)
+    let scatteredBirds = 0;
+    const scatterDeg = this.balance.birdMode?.scatterRadiusDeg || 56;
+    const scatterMeters = this.balance.birdMode?.scatterRadiusMeters || 195;
     s.animals.forEach((a) => {
       if (bestTarget && a.uid === bestTarget.animal.uid) return;
       if (a.charging) return;
-      if (a.birdState === 'landed' && a.distance < 130) {
-        a.birdState = 'alert';
-        a.birdStateTimer = 0.8;
+      if (s.isBird && a.birdState) {
+        const relDeg = Math.abs(a.yaw - s.aimYaw);
+        if (relDeg <= scatterDeg && a.distance <= scatterMeters) {
+          a.birdState = 'airborne';
+          a.fleeing = true;
+          a.fleeTimer = randRange(3.2, 4.8);
+          a.flightMode = 'scatter';
+          a.flightSpeedMult = 1.68;
+          a.dir = (a.yaw >= s.aimYaw) ? 1 : -1;
+          if ((a.flightYFrac ?? 0.5) > 0.42) {
+            a.flightYFrac = randRange(0.28, 0.40);
+          }
+          a.flightBaseY = randRange(0.10, 0.22);
+          scatteredBirds += 1;
+        }
         return;
       }
       if (a.distance < 190 && Math.random() < a.spec.baseFleeChance * 0.95) {
@@ -1356,6 +1418,9 @@ export class HuntingGameEngine {
         a.fleeTimer = 4.0;
       }
     });
+    if (scatteredBirds > 0) {
+      this._pushToast(`총성 산개! 주변 조류 ${scatteredBirds}마리 급상승 이탈`, 'warn');
+    }
 
     if (bestTarget) {
       const { animal, proj } = bestTarget;
@@ -1942,17 +2007,17 @@ export class HuntingGameEngine {
           continue;
         }
       } else if (a.birdState) {
-        // Daytime Bird Mode: landed (hopping) -> alert -> airborne (flapping) takeoff pattern
+        // Daytime Bird Mode: landed (hopping) -> alert -> airborne (mixed wave / sharp turn / glide-burst / scatter)
         a.birdStateTimer -= dt;
         if (a.birdState === 'landed') {
           a.pose = 'walk';
           a.altitude = 0;
           a.gaitPhase += dt * 6.5;
           a.yaw += a.dir * (a.spec.speedDegPerSec * 0.25) * dt;
-          if (a.birdStateTimer <= 0 || a.distance < 65) {
+          if (a.birdStateTimer <= 0 || a.distance < 72) {
             a.birdState = 'alert';
             a.pose = 'alert';
-            a.birdStateTimer = this.balance.birdMode.alertDurationSec || 2.6;
+            a.birdStateTimer = this.balance.birdMode.alertDurationSec || 1.7;
           }
         } else if (a.birdState === 'alert') {
           a.pose = 'alert';
@@ -1960,20 +2025,58 @@ export class HuntingGameEngine {
           if (a.birdStateTimer <= 0) {
             a.birdState = 'airborne';
             a.pose = 'flee';
-            a.fleeing = true;
-            a.fleeTimer = 5.0;
+            a.flightYFrac = randRange(0.46, 0.56);
+            a.flightBaseY = randRange(0.16, 0.42);
+            a.flightMode = 'glide_burst';
+            a.flightModeTimer = randRange(1.6, 2.8);
+            a.flightSpeedMult = 1.25;
+            a.fleeing = false;
+            a.fleeTimer = 0;
           }
         } else {
           a.pose = 'flee';
-          a.gaitPhase += dt * 16;
-          a.yaw += a.dir * a.spec.fleeSpeedDegPerSec * dt;
-          a.altitude = clamp((a.altitude || 0) + 52 * dt, 0, 165);
-          a.distance += 20 * dt;
-          a.fleeTimer -= dt;
-          if (a.fleeTimer <= 0 || a.distance > 320) {
-            s.animals.splice(i, 1);
-            if (s.animals.length === 0) s.spawnTimer = Math.min(s.spawnTimer, 2.0);
-            continue;
+          a.flightModeTimer = (a.flightModeTimer ?? 2.0) - dt;
+
+          if (a.fleeing || a.flightMode === 'scatter') {
+            // Gunfire scatter / flee: rapid climb toward top 8~22% sky band + high-speed burst outward
+            a.gaitPhase += dt * 20;
+            const speed = a.spec.fleeSpeedDegPerSec * (a.flightSpeedMult || 1.55);
+            a.yaw += a.dir * speed * dt;
+            a.flightYFrac = clamp((a.flightYFrac ?? 0.34) - 0.14 * dt + Math.sin(a.phase * 2.2) * 0.025 * dt, 0.08, 0.58);
+            a.distance += 28 * dt;
+            a.fleeTimer -= dt;
+            if (a.fleeTimer <= 0 || a.distance > 290) {
+              s.animals.splice(i, 1);
+              if (s.animals.length === 0) s.spawnTimer = Math.min(s.spawnTimer, 1.8);
+              continue;
+            }
+          } else {
+            // Active mixed flight maneuvering in 8%~58% sky band
+            if (a.flightModeTimer <= 0) {
+              const modes = ['wave', 'turn', 'glide_burst'];
+              a.flightMode = modes[Math.floor(Math.random() * modes.length)];
+              a.flightModeTimer = randRange(1.5, 2.9);
+              if (a.flightMode === 'turn') {
+                a.dir *= -1;
+                a.flightBaseY = clamp((a.flightBaseY ?? 0.30) + randRange(-0.14, 0.14), 0.12, 0.52);
+                a.flightSpeedMult = 1.38;
+              } else if (a.flightMode === 'glide_burst') {
+                a.flightSpeedMult = Math.random() < 0.55 ? 1.48 : 0.72;
+                a.velDist = randRange(-14, 16);
+              } else {
+                a.flightSpeedMult = 1.05;
+                a.velDist = randRange(-8, 10);
+              }
+            }
+            const flapRate = a.flightMode === 'glide_burst' && a.flightSpeedMult < 0.9 ? 8.5 : 16.5;
+            a.gaitPhase += dt * flapRate;
+            const latSpeed = a.spec.speedDegPerSec * (a.flightSpeedMult || 1.0);
+            a.yaw += a.dir * latSpeed * dt;
+
+            const waveAmp = a.flightMode === 'wave' ? 0.11 : 0.05;
+            const targetY = clamp((a.flightBaseY ?? 0.30) + Math.sin(a.phase * 1.45) * waveAmp, 0.08, 0.58);
+            a.flightYFrac = clamp((a.flightYFrac ?? targetY) + (targetY - (a.flightYFrac ?? targetY)) * Math.min(1, dt * 3.8), 0.08, 0.58);
+            a.distance = clamp(a.distance + (a.velDist || 0) * dt, a.spec.minSpawnDist || 52, a.spec.maxSpawnDist || 195);
           }
         }
         if (a.yaw > halfSpan || a.yaw < -halfSpan) {
@@ -2193,9 +2296,9 @@ export class HuntingGameEngine {
         s.rareBoarSeen += 1;
       }
 
-      // Non-lethal observation scan on all night targets (neutral scan % — zero permit/protected spoiler!)
+      // Non-lethal observation scan on all non-practice targets (neutral scan % — zero permit/protected spoiler!)
       let scanText = '';
-      if (!s.isPractice && !s.isBird && !lockedTarget.charging && !lockedTarget.observed) {
+      if (!s.isPractice && !lockedTarget.charging && !lockedTarget.observed) {
         const obsDur = this.balance.gameplay.observeDurationSec || 2.2;
         lockedTarget.observeProgress = Math.min(1, (lockedTarget.observeProgress || 0) + dt / obsDur);
         const pct = Math.round(lockedTarget.observeProgress * 100);
@@ -2368,8 +2471,10 @@ export class HuntingGameEngine {
       ctx.fill();
     });
 
-    // 3. 2.5D Real-Photo Background Layer (with yaw parallax + automatic procedural 4-layer mountain fallback)
-    const bgPhoto = (!s.isBird && !s.isPractice) ? assets.getBackground(s.map.id) : null;
+    // 3. 2.5D Real-Photo Background Layer (night 5 zones + day 2 bird zones, with yaw parallax & procedural fallback)
+    const bgPhoto = s.isBird
+      ? assets.getBackground(s.birdBg?.id || 'bird_orchard')
+      : (!s.isPractice ? assets.getBackground(s.map.id) : null);
     const hasBgImage = Boolean(bgPhoto);
     const ridgeColors = isThermalPass
       ? ['#191542', '#151238', '#110e2e', '#0c0a24']
@@ -2480,8 +2585,44 @@ export class HuntingGameEngine {
       const rx = W / 2 + (relYaw / (fov / 2)) * (W / 2) * spread;
       const ry = this._projectGroundY(dist);
       const swayX = (Math.sin(s.elapsed * 2.2 + rd.phase) * 7 + (s.windDir || 1) * 4) * fgScale;
-      const blades = rd.blades || 5;
 
+      // 2.5D Real Transparent Foliage Layer (bush_low / silver_grass / fern_shrub) with automatic procedural fallback
+      const foliageImg = assets.getFoliage(rd.foliageId || 'bush_low');
+      if (foliageImg) {
+        const fw = Math.max(36, 76 * (rd.widthScale || 1.0) * fgScale * (s.isBird ? 0.72 : 1.0));
+        const fh = fw * (foliageImg.naturalHeight / Math.max(1, foliageImg.naturalWidth));
+        const distFade = isThermalPass ? 0.85 : clamp(1 - (dist - 95) / 220, 0.52, 0.96);
+
+        ctx.save();
+        // Ground contact shadow beneath foliage
+        ctx.fillStyle = isThermalPass ? 'rgba(10, 8, 32, 0.25)' : 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, fw * 0.42, Math.max(2.5, fh * 0.11), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = distFade;
+        ctx.translate(rx, ry);
+        const windSkew = clamp(swayX * 0.0045, -0.09, 0.09);
+        ctx.transform(1, 0, windSkew, 1, 0, 0);
+        if (rd.flipX) ctx.scale(-1, 1);
+
+        if (isThermalPass) {
+          ctx.filter = 'brightness(0.42) contrast(1.25) hue-rotate(-35deg)';
+        } else if (s.isBird) {
+          ctx.filter = 'brightness(0.90) saturate(0.95)';
+        } else {
+          // Night Thermal OFF: moonlight tint brightness(0.45~0.58)
+          const fBright = clamp(0.58 - ((dist - 34) / 135) * 0.13, 0.45, 0.58);
+          ctx.filter = `brightness(${fBright.toFixed(2)}) saturate(0.72) hue-rotate(-6deg)`;
+        }
+        ctx.drawImage(foliageImg, -fw / 2, -fh + 3, fw, fh);
+        ctx.filter = 'none';
+        ctx.restore();
+        return;
+      }
+
+      // Procedural fallback multi-blade grass/reed tuft (only if foliage WebP not loaded)
+      const blades = rd.blades || 5;
       ctx.save();
       ctx.lineCap = 'round';
       ctx.strokeStyle = isThermalPass
@@ -3264,6 +3405,51 @@ export class HuntingGameEngine {
       }
       this._drawLeg(ctx, -8 * sc, 8 * sc, 7.5 * sc, legA, 3.5 * sc, fill);
       this._drawLeg(ctx, 10 * sc, 8 * sc, 7.5 * sc, legB, 3.5 * sc, fill);
+    } else if (a.speciesId === 'egret') {
+      // Egret (백로 — Protected daytime wading/flying bird): graceful pure-white plumage, S-curved neck, yellow dagger beak, long dark legs
+      const wingFlap = a.birdState === 'airborne' ? Math.sin(a.gaitPhase * 1.05) * 18 * sc : 0;
+      const whiteFill = thermal ? a.spec.thermalColor : '#f4f8fc';
+      ctx.fillStyle = whiteFill;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14 * sc, 5.8 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Graceful S-curved white neck & head
+      ctx.strokeStyle = whiteFill;
+      ctx.lineWidth = Math.max(2, 3.6 * sc);
+      ctx.beginPath();
+      ctx.moveTo(10 * sc, -1 * sc);
+      ctx.quadraticCurveTo(17 * sc, -9 * sc + headNod, 15 * sc, -16 * sc + headNod);
+      ctx.quadraticCurveTo(14 * sc, -20 * sc + headNod, 20 * sc, -21 * sc + headNod);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(20 * sc, -21 * sc + headNod, 3.6 * sc, 0, Math.PI * 2);
+      ctx.fill();
+      // Pointed yellow-orange dagger beak
+      ctx.strokeStyle = thermal ? '#ffe082' : '#f2b830';
+      ctx.lineWidth = Math.max(1.4, 2.0 * sc);
+      ctx.beginPath();
+      ctx.moveTo(23 * sc, -21 * sc + headNod);
+      ctx.lineTo(32 * sc, -20 * sc + headNod);
+      ctx.stroke();
+      if (a.birdState === 'airborne') {
+        // Broad sweeping white wings + trailing long dark legs
+        ctx.fillStyle = thermal ? a.spec.thermalColor : '#e8f0f7';
+        ctx.beginPath();
+        ctx.moveTo(-4 * sc, -1 * sc);
+        ctx.lineTo(6 * sc, -22 * sc + wingFlap);
+        ctx.lineTo(13 * sc, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = thermal ? '#c9c2e8' : '#2a333b';
+        ctx.lineWidth = Math.max(1.2, 1.8 * sc);
+        ctx.beginPath();
+        ctx.moveTo(-11 * sc, 2 * sc);
+        ctx.lineTo(-28 * sc, 5 * sc);
+        ctx.stroke();
+      } else {
+        this._drawLeg(ctx, -2 * sc, 5 * sc, 14 * sc, legA, 1.8 * sc, thermal ? a.spec.thermalColor : '#252d35');
+        this._drawLeg(ctx, 3 * sc, 5 * sc, 14 * sc, legB, 1.8 * sc, thermal ? a.spec.thermalColor : '#252d35');
+      }
     } else if (a.speciesId === 'cormorant') {
       // Cormorant (민물가마우지): sleek black plumage, long S-curved neck, hooked beak, low gliding/flapping wings
       const wingFlap = a.birdState === 'airborne' ? Math.sin(a.gaitPhase * 1.2) * 15 * sc : 0;
@@ -3572,7 +3758,7 @@ export class HuntingGameEngine {
           (captures.water_deer || 0) * animalsCfg.water_deer.reward;
 
     const observationBonusUnit = this.balance.economy.observationBonus || 30000;
-    const observationBonusTotal = !s.isPractice && !s.isBird ? (s.observedCount || 0) * observationBonusUnit : 0;
+    const observationBonusTotal = !s.isPractice ? (s.observedCount || 0) * observationBonusUnit : 0;
 
     // Dispatch fee requires at least 1 actual shot fired (prevents 0-shot dog-ping early-retreat farming)
     const hasActivity = s.shotsFired >= 1;
@@ -3585,7 +3771,7 @@ export class HuntingGameEngine {
     const injuryPenaltyCapped = rawInjuryPenalty > maxInjuryCap;
 
     const unitProtectedFine = this.balance.economy.protectedFine || 1000000;
-    const protectedFineTotal = s.isPractice || s.isBird ? 0 : s.protectedKillCount * unitProtectedFine;
+    const protectedFineTotal = s.isPractice ? 0 : s.protectedKillCount * unitProtectedFine;
 
     const unitAmmoCost = s.isPractice || s.isBird ? 0 : Math.round(s.ammo.price / s.ammo.packSize);
     const ammoCostEstimate = s.shotsFired * unitAmmoCost;

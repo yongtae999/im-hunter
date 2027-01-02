@@ -5,6 +5,7 @@
 class AssetLoader {
   constructor() {
     this.bgImages = new Map();
+    this.foliageImages = new Map();
     this.spriteFrames = new Map();
     this._loaded = false;
   }
@@ -24,6 +25,16 @@ class AssetLoader {
           if (typeof url === 'string' && url.trim()) {
             this._loadImage(`${url}${q}`).then((img) => {
               if (img) this.bgImages.set(mapId, img);
+            });
+          }
+        });
+      }
+
+      if (manifest.foliage && typeof manifest.foliage === 'object') {
+        Object.entries(manifest.foliage).forEach(([foliageId, url]) => {
+          if (typeof url === 'string' && url.trim()) {
+            this._loadImage(`${url}${q}`).then((img) => {
+              if (img) this.foliageImages.set(foliageId, img);
             });
           }
         });
@@ -61,6 +72,10 @@ class AssetLoader {
 
   getBackground(mapId) {
     return this.bgImages.get(mapId) || null;
+  }
+
+  getFoliage(foliageId) {
+    return this.foliageImages.get(foliageId) || null;
   }
 
   getSpriteFrame(speciesId, gaitPhase = 0) {

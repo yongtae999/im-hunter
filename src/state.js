@@ -295,7 +295,8 @@ export class GameState {
             deer: nonNegInt(rawCareer.codex?.observed?.deer, 0),
             raccoon_dog: nonNegInt(rawCareer.codex?.observed?.raccoon_dog, 0),
             leopard_cat: nonNegInt(rawCareer.codex?.observed?.leopard_cat, 0),
-            badger: nonNegInt(rawCareer.codex?.observed?.badger, 0)
+            badger: nonNegInt(rawCareer.codex?.observed?.badger, 0),
+            egret: nonNegInt(rawCareer.codex?.observed?.egret, 0)
           },
           rareBoarCaptures: nonNegInt(rawCareer.codex?.rareBoarCaptures, 0),
           rareBoarSeen: nonNegInt(rawCareer.codex?.rareBoarSeen, 0)
@@ -777,6 +778,7 @@ export class GameState {
       c.codex.observed.raccoon_dog += observedProtected.raccoon_dog || 0;
       c.codex.observed.leopard_cat += observedProtected.leopard_cat || 0;
       c.codex.observed.badger = (c.codex.observed.badger || 0) + (observedProtected.badger || 0);
+      c.codex.observed.egret = (c.codex.observed.egret || 0) + (observedProtected.egret || 0);
     }
     c.codex.rareBoarCaptures += rareBoarCaptures || 0;
     c.codex.rareBoarSeen += rareBoarSeen || 0;
@@ -812,7 +814,8 @@ export class GameState {
       (codex.observed?.deer || 0) +
       (codex.observed?.raccoon_dog || 0) +
       (codex.observed?.leopard_cat || 0) +
-      (codex.observed?.badger || 0);
+      (codex.observed?.badger || 0) +
+      (codex.observed?.egret || 0);
     const rareBoars = codex.rareBoarCaptures || 0;
     const sorties = c.sorties || 0;
 

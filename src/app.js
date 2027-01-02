@@ -1,10 +1,10 @@
-import { GameState, formatWon } from './state.js?v=2.13.1';
-import { QuizController } from './quiz.js?v=2.13.1';
-import { ShopController } from './shop.js?v=2.13.1';
-import { HuntingGameEngine } from './gameEngine.js?v=2.13.1';
-import { sound } from './audio.js?v=2.13.1';
-import { assets } from './assetsLoader.js?v=2.13.1';
-import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.13.1';
+import { GameState, formatWon } from './state.js?v=2.14.0';
+import { QuizController } from './quiz.js?v=2.14.0';
+import { ShopController } from './shop.js?v=2.14.0';
+import { HuntingGameEngine } from './gameEngine.js?v=2.14.0';
+import { sound } from './audio.js?v=2.14.0';
+import { assets } from './assetsLoader.js?v=2.14.0';
+import { getHunterAvatarSvg, getUiIconSvg, getZoneRidgeSvg } from './art.js?v=2.14.0';
 
 class App {
   constructor() {
@@ -35,8 +35,8 @@ class App {
   async init() {
     try {
       const [balanceRes, quizRes] = await Promise.all([
-        fetch('./config/balance.json?v=2.13.1'),
-        fetch('./data/license_quiz.json?v=2.13.1')
+        fetch('./config/balance.json?v=2.14.0'),
+        fetch('./data/license_quiz.json?v=2.14.0')
       ]);
       if (!balanceRes.ok || !quizRes.ok) {
         throw new Error('설정 또는 퀴즈 JSON 파일을 불러오지 못했습니다.');
@@ -1024,11 +1024,11 @@ class App {
         `
         : '');
 
-    const protectedDetailParts = ['deer', 'raccoon_dog', 'leopard_cat', 'badger']
+    const protectedDetailParts = ['deer', 'raccoon_dog', 'leopard_cat', 'badger', 'egret']
       .filter((id) => (report.protectedCaptures?.[id] || 0) > 0)
       .map((id) => `${aCfg[id].name} ${report.protectedCaptures[id]}`);
 
-    const protectedFineRowHtml = !report.isPractice && !report.isBird
+    const protectedFineRowHtml = !report.isPractice && (!report.isBird || report.protectedKillCount > 0)
       ? `
         <div class="settle-row">
           <span>비허가 포획 벌금 <span class="muted">(${report.protectedKillCount > 0 ? `${report.protectedKillCount}건 · ${protectedDetailParts.join(', ')}` : '0건 · -1,000,000원/건'})</span></span>
@@ -1039,7 +1039,7 @@ class App {
       `
       : '';
 
-    const observeBonusRowHtml = !report.isPractice && !report.isBird && (report.observationBonusTotal || 0) > 0
+    const observeBonusRowHtml = !report.isPractice && (report.observationBonusTotal || 0) > 0
       ? `
         <div class="settle-row">
           <span>보호종 관찰 보너스 <span class="muted">(${report.observedCount}건 · 비사격 식별)</span></span>
@@ -1155,7 +1155,8 @@ class App {
         { name: '사슴 (보호)', role: '관찰', count: codex.observed?.deer || 0, label: `비사격 관찰 ${codex.observed?.deer || 0}회`, seen: (codex.observed?.deer || 0) > 0, rare: false },
         { name: '너구리 (보호)', role: '관찰', count: codex.observed?.raccoon_dog || 0, label: `비사격 관찰 ${codex.observed?.raccoon_dog || 0}회`, seen: (codex.observed?.raccoon_dog || 0) > 0, rare: false },
         { name: '삵 (보호)', role: '관찰', count: codex.observed?.leopard_cat || 0, label: `비사격 관찰 ${codex.observed?.leopard_cat || 0}회`, seen: (codex.observed?.leopard_cat || 0) > 0, rare: false },
-        { name: '오소리 (보호)', role: '관찰', count: codex.observed?.badger || 0, label: `비사격 관찰 ${codex.observed?.badger || 0}회`, seen: (codex.observed?.badger || 0) > 0, rare: false }
+        { name: '오소리 (보호)', role: '관찰', count: codex.observed?.badger || 0, label: `비사격 관찰 ${codex.observed?.badger || 0}회`, seen: (codex.observed?.badger || 0) > 0, rare: false },
+        { name: '백로 (보호)', role: '관찰', count: codex.observed?.egret || 0, label: `비사격 관찰 ${codex.observed?.egret || 0}회`, seen: (codex.observed?.egret || 0) > 0, rare: false }
       ];
       codexGrid.innerHTML = entries.map((e) => `
         <div class="codex-item ${e.rare ? 'rare' : ''}">

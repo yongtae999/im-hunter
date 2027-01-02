@@ -4,7 +4,14 @@
     "zone_chiak": "./assets/bg/chiaksan_night.webp",
     "zone_taebaek": "./assets/bg/taebaeksan_night.webp",
     "zone_jiri": "./assets/bg/jirisan_night.webp",
-    "zone_seorak": "./assets/bg/hallasan_night.webp"
+    "zone_seorak": "./assets/bg/hallasan_night.webp",
+    "bird_orchard": "./assets/bg/orchard_day.webp",
+    "bird_riverside": "./assets/bg/riverside_day.webp"
+  },
+  "foliage": {
+    "bush_low": "./assets/foliage/bush_low.webp",
+    "silver_grass": "./assets/foliage/silver_grass.webp",
+    "fern_shrub": "./assets/foliage/fern_shrub.webp"
   },
   "sprites": {
     "boar": "./assets/sprites/boar.webp",

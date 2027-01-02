@@ -1,7 +1,7 @@
-import { sound } from './audio.js?v=2.14.1';
-import { formatWon } from './state.js?v=2.14.1';
-import { triggerHaptic } from './haptics.js?v=2.14.1';
-import { assets } from './assetsLoader.js?v=2.14.1';
+import { sound } from './audio.js?v=2.15.0';
+import { formatWon } from './state.js?v=2.15.0';
+import { triggerHaptic } from './haptics.js?v=2.15.0';
+import { assets } from './assetsLoader.js?v=2.15.0';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -527,6 +527,9 @@ export class HuntingGameEngine {
       timeWarningsFired: { 15: false, 10: false, 5: false },
       animals: [],
       dustParticles: [],
+      smokePuffs: [],
+      shellCasings: [],
+      impactParticles: [],
       effects: [],
       stars: Array.from({ length: 48 }, () => ({
         x: Math.random(),
@@ -1353,6 +1356,37 @@ export class HuntingGameEngine {
       len: randRange(24, 64)
     }));
 
+    // 400ms muzzle smoke puffs (night & day)
+    const muzzleX = this.viewW * 0.52;
+    const muzzleY = this.viewH - 138;
+    const puffCount = s.isBird ? 4 : 6;
+    for (let i = 0; i < puffCount; i++) {
+      s.smokePuffs.push({
+        x: muzzleX + randRange(-10, 10),
+        y: muzzleY + randRange(-6, 6),
+        vx: randRange(-26, 26) + (s.windDir || 1) * 14,
+        vy: randRange(-85, -42),
+        r: randRange(7, 14),
+        grow: randRange(36, 58),
+        life: 0.40,
+        maxLife: 0.40,
+        alpha: s.isBird ? 0.28 : 0.38
+      });
+    }
+
+    // Right-ejecting spent shell casing (night shotgun hull / day brass casing)
+    s.shellCasings.push({
+      x: muzzleX + 18,
+      y: this.viewH - 96,
+      vx: randRange(135, 215),
+      vy: randRange(-210, -140),
+      angle: randRange(0, Math.PI * 2),
+      spin: randRange(12, 22),
+      life: 0.55,
+      maxLife: 0.55,
+      isAirgun: s.isBird
+    });
+
     if (!s.isPractice && !s.isBird) {
       this.state.consumeEquippedAmmo(1);
     }
@@ -1431,6 +1465,14 @@ export class HuntingGameEngine {
         s.hits += 1;
         animal.hp -= profile.damage;
         animal.hitFlash = 1.0;
+
+        // Bloodless impact VFX: fluttering feathers for birds, dirt/dry-leaf debris for ground animals
+        if (animal.spec.airborne) {
+          this._spawnFeatherBurst(proj.screenX, proj.screenY, animal.speciesId);
+          s.shakeMag = Math.max(s.shakeMag, 4.8);
+        } else {
+          this._spawnDirtLeafBurst(proj.screenX, proj.groundY || proj.screenY, 9);
+        }
 
         if (animal.hp <= 0) {
           if (animal.spec.isProtected && !s.isPractice) {
@@ -1521,6 +1563,9 @@ export class HuntingGameEngine {
           );
         }
       } else {
+        if (!animal.spec.airborne) {
+          this._spawnDirtLeafBurst(retX, Math.max(retY, this._getHorizonY() + 10), 7);
+        }
         s.effects.push({
           x: retX,
           y: retY,
@@ -1544,6 +1589,9 @@ export class HuntingGameEngine {
         );
       }
     } else {
+      if (retY >= this._getHorizonY() - 6) {
+        this._spawnDirtLeafBurst(retX, retY, 7);
+      }
       s.effects.push({ x: retX, y: retY, text: '허공', color: '#93a9bd', life: 0.55 });
     }
 
@@ -1734,7 +1782,8 @@ export class HuntingGameEngine {
     }
 
     if (s.fireCooldown > 0) s.fireCooldown = Math.max(0, s.fireCooldown - dt);
-    if (s.muzzleFlash > 0) s.muzzleFlash = Math.max(0, s.muzzleFlash - dt * 9);
+    // Crisp 40~70ms muzzle flash (~60ms decay)
+    if (s.muzzleFlash > 0) s.muzzleFlash = Math.max(0, s.muzzleFlash - dt / 0.06);
     if (s.muzzleAfterglow > 0) s.muzzleAfterglow = Math.max(0, s.muzzleAfterglow - dt);
     if (s.barrelKick > 0) s.barrelKick = Math.max(0, s.barrelKick - dt * 6);
     if (s.shakeMag > 0) s.shakeMag = Math.max(0, s.shakeMag * Math.exp(-9 * dt) - 0.15);
@@ -2351,6 +2400,44 @@ export class HuntingGameEngine {
       if (s.dustParticles[i].life <= 0) s.dustParticles.splice(i, 1);
     }
 
+    for (let i = s.smokePuffs.length - 1; i >= 0; i--) {
+      const p = s.smokePuffs[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.r += p.grow * dt;
+      if (p.life <= 0) s.smokePuffs.splice(i, 1);
+    }
+
+    for (let i = s.shellCasings.length - 1; i >= 0; i--) {
+      const c = s.shellCasings[i];
+      c.life -= dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.vy += 680 * dt;
+      c.angle += c.spin * dt;
+      if (c.life <= 0) s.shellCasings.splice(i, 1);
+    }
+
+    for (let i = s.impactParticles.length - 1; i >= 0; i--) {
+      const p = s.impactParticles[i];
+      p.life -= dt;
+      if (p.kind === 'feather') {
+        p.phase += dt * 7.5;
+        p.x += (p.vx + Math.sin(p.phase) * 28) * dt;
+        p.y += p.vy * dt;
+        p.vy = Math.min(46, p.vy + 52 * dt);
+        p.vx *= Math.exp(-2.2 * dt);
+        p.angle = Math.sin(p.phase) * 0.65;
+      } else {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 420 * dt;
+        p.angle += p.spin * dt;
+      }
+      if (p.life <= 0) s.impactParticles.splice(i, 1);
+    }
+
     for (let i = s.effects.length - 1; i >= 0; i--) {
       s.effects[i].life -= dt;
       s.effects[i].y -= 28 * dt;
@@ -2586,23 +2673,28 @@ export class HuntingGameEngine {
       const ry = this._projectGroundY(dist);
       const swayX = (Math.sin(s.elapsed * 2.2 + rd.phase) * 7 + (s.windDir || 1) * 4) * fgScale;
 
-      // 2.5D Real Transparent Foliage Layer (bush_low / silver_grass / fern_shrub) with automatic procedural fallback
+      // 2.5D Real Transparent Foliage Layer (bush_low / silver_grass / fern_shrub) with root-anchored sway & zone tone matching
       const foliageImg = assets.getFoliage(rd.foliageId || 'bush_low');
       if (foliageImg) {
         const fw = Math.max(36, 76 * (rd.widthScale || 1.0) * fgScale * (s.isBird ? 0.72 : 1.0));
         const fh = fw * (foliageImg.naturalHeight / Math.max(1, foliageImg.naturalWidth));
-        const distFade = isThermalPass ? 0.85 : clamp(1 - (dist - 95) / 220, 0.52, 0.96);
+        const distNormF = clamp((dist - 34) / 135, 0, 1);
+        const distFade = isThermalPass ? 0.85 : clamp(0.96 - distNormF * 0.36, 0.56, 0.96);
 
         ctx.save();
-        // Ground contact shadow beneath foliage
-        ctx.fillStyle = isThermalPass ? 'rgba(10, 8, 32, 0.25)' : 'rgba(0, 0, 0, 0.38)';
+        // Distance-coupled ground contact shadow beneath foliage
+        const fShadowAlpha = isThermalPass ? 0.25 : clamp(0.46 - distNormF * 0.22, 0.20, 0.46);
+        ctx.fillStyle = isThermalPass ? `rgba(10, 8, 32, ${fShadowAlpha})` : `rgba(0, 0, 0, ${fShadowAlpha})`;
         ctx.beginPath();
-        ctx.ellipse(rx, ry, fw * 0.42, Math.max(2.5, fh * 0.11), 0, 0, Math.PI * 2);
+        ctx.ellipse(rx, ry, fw * (0.42 + distNormF * 0.08), Math.max(2.5, fh * 0.11), 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = distFade;
+        // Root-anchored transform at (rx, ry): top sways smoothly with wind while base stays planted
         ctx.translate(rx, ry);
-        const windSkew = clamp(swayX * 0.0045, -0.09, 0.09);
+        const windAmp = 0.65 + (s.env?.weather?.windLevel ?? 0.35) * 0.9;
+        const multiWave = Math.sin(s.elapsed * 1.85 + rd.phase) + Math.sin(s.elapsed * 3.6 + rd.phase * 1.7) * 0.32;
+        const windSkew = clamp((multiWave * 0.048 + (s.windDir || 1) * 0.018) * windAmp, -0.11, 0.11);
         ctx.transform(1, 0, windSkew, 1, 0, 0);
         if (rd.flipX) ctx.scale(-1, 1);
 
@@ -2611,9 +2703,18 @@ export class HuntingGameEngine {
         } else if (s.isBird) {
           ctx.filter = 'brightness(0.90) saturate(0.95)';
         } else {
-          // Night Thermal OFF: moonlight tint brightness(0.45~0.58)
-          const fBright = clamp(0.58 - ((dist - 34) / 135) * 0.13, 0.45, 0.58);
-          ctx.filter = `brightness(${fBright.toFixed(2)}) saturate(0.72) hue-rotate(-6deg)`;
+          // Night Thermal OFF: zone-matched ground tone + aerial perspective distance attenuation
+          const zoneTone = {
+            alpine_rock: { hue: -8, sat: 0.68 },
+            valley_crag: { hue: -14, sat: 0.72 },
+            highland_ridge: { hue: -4, sat: 0.64 },
+            deep_forest: { hue: 6, sat: 0.76 },
+            volcanic_oreum: { hue: -12, sat: 0.62 }
+          }[theme] || { hue: -6, sat: 0.68 };
+          const fBright = clamp(0.58 - distNormF * 0.16, 0.42, 0.58);
+          const fSat = clamp(zoneTone.sat * (1 - distNormF * 0.32), 0.38, 0.80);
+          const fContrast = clamp(1.04 - distNormF * 0.22, 0.80, 1.04);
+          ctx.filter = `brightness(${fBright.toFixed(2)}) saturate(${fSat.toFixed(2)}) contrast(${fContrast.toFixed(2)}) hue-rotate(${zoneTone.hue}deg)`;
         }
         ctx.drawImage(foliageImg, -fw / 2, -fh + 3, fw, fh);
         ctx.filter = 'none';
@@ -2927,8 +3028,28 @@ export class HuntingGameEngine {
       ctx.restore();
     }
 
-    // First-person weapon barrel silhouette & muzzle flash at bottom-center
+    // First-person weapon barrel silhouette, muzzle flash, 400ms smoke & right-ejecting shell casing
     this._drawWeaponAndMuzzle(ctx, W, H);
+
+    // Bloodless impact particles (dirt/dry leaves on ground hit/miss, fluttering feathers on bird hit)
+    if (s.impactParticles && s.impactParticles.length > 0) {
+      s.impactParticles.forEach((p) => {
+        const lifeRatio = clamp(p.life / Math.max(0.05, p.maxLife), 0, 1);
+        ctx.save();
+        ctx.globalAlpha = lifeRatio * (p.kind === 'feather' ? 0.92 : 0.85);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+        if (p.kind === 'feather') {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.45, p.size * 0.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
+        }
+        ctx.restore();
+      });
+    }
 
     // Reticle & Scope (follows 2D drag reticleOffset + sway + recoil)
     const sway = this._getSwayOffset();
@@ -3005,6 +3126,44 @@ export class HuntingGameEngine {
       ctx.restore();
     }
 
+    // 400ms translucent muzzle smoke puffs
+    if (s.smokePuffs && s.smokePuffs.length > 0) {
+      s.smokePuffs.forEach((p) => {
+        const ratio = clamp(p.life / p.maxLife, 0, 1);
+        ctx.save();
+        const sg = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r);
+        sg.addColorStop(0, `rgba(215, 224, 232, ${p.alpha * ratio})`);
+        sg.addColorStop(1, 'rgba(180, 194, 208, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    // Right-ejecting spent shell casings
+    if (s.shellCasings && s.shellCasings.length > 0) {
+      s.shellCasings.forEach((c) => {
+        const ratio = clamp(c.life / c.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ratio * 1.4);
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.angle);
+        if (c.isAirgun) {
+          ctx.fillStyle = '#c8cfd6';
+          ctx.fillRect(-3.5, -1.6, 7, 3.2);
+        } else {
+          // Shotgun hull (crimson tube + brass base)
+          ctx.fillStyle = '#b6342a';
+          ctx.fillRect(-7, -2.5, 9.5, 5);
+          ctx.fillStyle = '#e0b854';
+          ctx.fillRect(2.5, -2.6, 4.5, 5.2);
+        }
+        ctx.restore();
+      });
+    }
+
     // Minimal dark barrel silhouette (hidden when 2x scoped)
     if (!s.zoomed) {
       ctx.save();
@@ -3020,6 +3179,57 @@ export class HuntingGameEngine {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+  }
+
+  _spawnDirtLeafBurst(x, y, count = 8) {
+    const s = this.session;
+    if (!s) return;
+    const palette = ['#6b5742', '#4f4031', '#8a7356', '#5a6643', '#3b3228'];
+    for (let i = 0; i < count; i++) {
+      const life = randRange(0.42, 0.72);
+      s.impactParticles.push({
+        kind: 'dirt',
+        x: x + randRange(-8, 8),
+        y: y + randRange(-4, 4),
+        vx: randRange(-110, 110),
+        vy: randRange(-165, -55),
+        size: randRange(3.2, 6.2),
+        angle: randRange(0, Math.PI * 2),
+        spin: randRange(-10, 10),
+        color: palette[i % palette.length],
+        life,
+        maxLife: life
+      });
+    }
+  }
+
+  _spawnFeatherBurst(x, y, speciesId) {
+    const s = this.session;
+    if (!s) return;
+    const palettes = {
+      magpie: ['#edf2f7', '#263238', '#cfd8dc', '#1e272e'],
+      male_pheasant: ['#b86d35', '#2e7d52', '#d4a14c', '#7a4420'],
+      cormorant: ['#1d242b', '#2f3a44', '#3f4b56'],
+      egret: ['#ffffff', '#eef4fa', '#dce7f2']
+    };
+    const pal = palettes[speciesId] || palettes.magpie;
+    const count = Math.floor(randRange(5, 9));
+    for (let i = 0; i < count; i++) {
+      const life = randRange(0.85, 1.25);
+      s.impactParticles.push({
+        kind: 'feather',
+        x: x + randRange(-10, 10),
+        y: y + randRange(-10, 10),
+        vx: randRange(-65, 65),
+        vy: randRange(-45, 18),
+        size: randRange(4.2, 6.8),
+        angle: randRange(-0.5, 0.5),
+        phase: randRange(0, Math.PI * 2),
+        color: pal[i % pal.length],
+        life,
+        maxLife: life
+      });
     }
   }
 
@@ -3047,16 +3257,26 @@ export class HuntingGameEngine {
     const sc = proj.scaleFactor * (a.isRare ? 1.22 : 1.0);
     const isMoving = a.pose === 'walk' || a.pose === 'flee' || a.pose === 'charge';
     const strideAmp = a.pose === 'charge' ? 0.62 : a.pose === 'flee' ? 0.55 : isMoving ? 0.34 : 0.03;
-    // Strictly upward-only bounce above ground anchor (never dips below groundY!)
-    const bounceY = isMoving
-      ? -Math.abs(Math.sin(a.gaitPhase)) * (a.pose === 'flee' || a.pose === 'charge' ? 4.2 : a.birdState === 'landed' ? 3.6 : 1.8) * sc
-      : 0;
+
+    // Speed-linked upward-only stride bounce (2~4px scaled) + idle breathing
+    const speedRatio = clamp((a.spec.speedDegPerSec || 8) / 14, 0.4, 1.2);
+    const rawBouncePx = a.pose === 'charge'
+      ? 4.0
+      : a.pose === 'flee'
+        ? 3.8
+        : a.birdState === 'landed'
+          ? 3.4
+          : clamp(2.0 + speedRatio * 1.6, 2.0, 3.8);
+    const bounceY = isMoving ? -Math.abs(Math.sin(a.gaitPhase)) * rawBouncePx * clamp(sc, 0.55, 1.35) : 0;
     const headNod = isMoving ? Math.sin(a.gaitPhase * 2) * 1.8 * sc : Math.sin(a.phase * 0.7) * 1.2 * sc;
     const legA = Math.sin(a.gaitPhase) * strideAmp;
     const legB = Math.sin(a.gaitPhase + Math.PI) * strideAmp;
 
     // Diagonal depth foreshortening (side vs 3/4 view)
     const depthRatio = a.charging ? 0.55 : clamp(1 - Math.abs(a.velDist || 0) * 0.03, 0.78, 1.0);
+
+    // Distance-coupled aerial perspective factor (0 = ~12m close, 1 = 270m+ far)
+    const distNorm = clamp((a.distance - 14) / 256, 0, 1);
 
     // Expanded perspective-scaled soft ground contact shadow unified with proj.groundY
     // Hide contact shadow for airborne / flying birds (keep for night ground animals & landed birds)
@@ -3069,15 +3289,18 @@ export class HuntingGameEngine {
     );
     if (!isAirborneEntity) {
       const shadowY = proj.groundY;
-      const shadowRx = Math.max(10, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 29 : 19) * sc * depthRatio);
-      const shadowRy = Math.max(3.0, 6.0 * sc);
+      // Near targets: tighter/darker contact core; Far targets: softer/more diffused shadow
+      const diffuseMult = 1 + distNorm * 0.22;
+      const outerAlpha = thermal ? 0.26 : clamp(0.42 - distNorm * 0.22, 0.16, 0.42);
+      const innerAlpha = thermal ? 0.32 : clamp(0.60 - distNorm * 0.32, 0.22, 0.60);
+      const shadowRx = Math.max(10, (a.speciesId === 'boar' || a.speciesId === 'deer' ? 29 : 19) * sc * depthRatio * diffuseMult);
+      const shadowRy = Math.max(3.0, 6.0 * sc * diffuseMult);
       ctx.save();
-      // Soft outer penumbra + crisp inner contact core
-      ctx.fillStyle = thermal ? 'rgba(10, 8, 34, 0.26)' : 'rgba(0, 0, 0, 0.34)';
+      ctx.fillStyle = thermal ? `rgba(10, 8, 34, ${outerAlpha})` : `rgba(0, 0, 0, ${outerAlpha})`;
       ctx.beginPath();
       ctx.ellipse(x, shadowY, shadowRx * 1.18, shadowRy * 1.22, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = thermal ? 'rgba(8, 6, 26, 0.32)' : 'rgba(0, 0, 0, 0.52)';
+      ctx.fillStyle = thermal ? `rgba(8, 6, 26, ${innerAlpha})` : `rgba(0, 0, 0, ${innerAlpha})`;
       ctx.beginPath();
       ctx.ellipse(x, shadowY, shadowRx * 0.78, shadowRy * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -3088,10 +3311,27 @@ export class HuntingGameEngine {
     ctx.translate(x, y + bounceY);
     if (a.dir < 0 && !a.charging) ctx.scale(-1, 1);
     if (!a.charging && !a.spec.airborne) ctx.scale(depthRatio, 1);
+
+    // Subtle forward pitch on walking/charging ground animals & idle chest breathing
+    if (!a.spec.airborne) {
+      if (a.charging) {
+        // Low crouched forward-accelerating boar charge posture
+        ctx.rotate(0.085);
+        ctx.scale(1.08, 0.92);
+      } else if (isMoving) {
+        const pitchRad = (a.pose === 'flee' ? 0.045 : 0.026) * (0.65 + 0.35 * Math.sin(a.gaitPhase));
+        ctx.rotate(pitchRad);
+      } else {
+        // Idle chest breathing scale
+        const breath = Math.sin(a.phase * 1.65);
+        ctx.scale(1 - breath * 0.012, 1 + breath * 0.022);
+      }
+    }
+
     // Distance-based atmospheric fog attenuation in non-thermal night view
-    const distFogAlpha = thermal ? 0 : clamp((a.distance - 75) / 380, 0, 0.46);
-    const coverAlpha = a.inCover && !thermal ? 0.52 : 1.0;
-    ctx.globalAlpha = Math.max(0.24, coverAlpha * (1 - distFogAlpha));
+    const distFogAlpha = thermal ? 0 : clamp((a.distance - 60) / 340, 0, 0.44);
+    const coverAlpha = a.inCover && !thermal ? 0.56 : 1.0;
+    ctx.globalAlpha = Math.max(0.28, coverAlpha * (1 - distFogAlpha));
 
     // 2.5D Sprite Layer (if placed in assets/sprites/ & manifest.json, else procedural Canvas fallback below)
     const spriteImg = assets.getSpriteFrame(a.speciesId, a.gaitPhase);
@@ -3124,16 +3364,42 @@ export class HuntingGameEngine {
         ctx.shadowColor = a.spec.thermalColor;
         ctx.shadowBlur = thermalTier === 3 ? 22 : 14;
       } else if (sRef && !sRef.isBird && !sRef.isPractice) {
-        // Moonlit nocturnal color-temperature tint (brightness 0.55~0.68, saturate 0.75, hue-rotate -5deg)
-        const distBright = clamp(0.68 - ((a.distance - 40) / 300) * 0.13, 0.55, 0.68);
-        ctx.filter = `brightness(${distBright.toFixed(2)}) saturate(0.75) hue-rotate(-5deg)`;
+        // Aerial Perspective (Night Thermal OFF):
+        // Near (~12~55m): crisp contrast + cool moonlight rim highlight
+        // Far: reduced contrast & saturation + moonlight blue-gray mist attenuation
+        const distBright = clamp(0.74 - distNorm * 0.26, 0.46, 0.74);
+        const distSat = clamp(0.84 - distNorm * 0.42, 0.42, 0.84);
+        const distContrast = clamp(1.08 - distNorm * 0.34, 0.72, 1.08);
+        ctx.filter = `brightness(${distBright.toFixed(2)}) saturate(${distSat.toFixed(2)}) contrast(${distContrast.toFixed(2)}) hue-rotate(-5deg)`;
+        if (a.distance < 78) {
+          const rimStrength = clamp(1 - (a.distance - 12) / 66, 0.15, 0.42);
+          ctx.shadowColor = `rgba(186, 218, 250, ${rimStrength.toFixed(2)})`;
+          ctx.shadowBlur = 7;
+          ctx.shadowOffsetY = -2;
+        }
       }
       if (a.spec.airborne && a.birdState === 'airborne') {
-        const glideTilt = Math.sin(a.gaitPhase * 0.7) * 0.08;
-        ctx.rotate(glideTilt);
+        // Alternating glide vs active wingbeat scale/angle pulse
+        const isFlapping = Math.sin(a.gaitPhase * 0.32) > -0.25 || a.fleeing;
+        const wingPulseY = isFlapping ? (1 + Math.sin(a.gaitPhase * 2.1) * 0.15) : 0.94;
+        const wingAngle = isFlapping ? Math.sin(a.gaitPhase * 1.8) * 0.13 : Math.sin(a.gaitPhase * 0.6) * 0.04;
+        ctx.rotate(wingAngle);
+        ctx.scale(1, wingPulseY);
       }
       ctx.drawImage(spriteImg, -spW / 2, spTopLocalY, spW, spH);
       ctx.filter = 'none';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+
+      // Subtle cool mist/moonlight aerial haze glaze over distant night targets
+      if (!thermal && sRef && !sRef.isBird && !sRef.isPractice && distNorm > 0.25) {
+        const mistRgb = sRef.map?.mistRgb || '155, 184, 212';
+        const hazeAlpha = clamp((distNorm - 0.25) * 0.34, 0, 0.26);
+        ctx.fillStyle = `rgba(${mistRgb}, ${hazeAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, spTopLocalY + spH * 0.52, spW * 0.42, spH * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       // Return calibrated nocturnal Eyeshine descriptor to render AFTER depth-sorted grass/reeds
@@ -3834,6 +4100,9 @@ export class HuntingGameEngine {
     // Release heavy session arrays on completion so repeated 120~140s sorties never accumulate memory
     s.animals.length = 0;
     s.dustParticles.length = 0;
+    if (s.smokePuffs) s.smokePuffs.length = 0;
+    if (s.shellCasings) s.shellCasings.length = 0;
+    if (s.impactParticles) s.impactParticles.length = 0;
     s.effects.length = 0;
     this.session = null;
 
